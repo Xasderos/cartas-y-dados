@@ -26,6 +26,7 @@
  */
 
 import { leerAjuste } from "./settings.mjs";
+import { crearMensajeChat } from "./chat.mjs";
 
 /** Nivel máximo del peligro (Punto de inflexión). */
 export const NIVEL_PELIGRO_MAXIMO = 15;
@@ -142,7 +143,7 @@ async function anunciarCambioPeligro(anterior, nivel, motivo) {
   const lista = nuevos.length
     ? `<ul>${nuevos.map(([n, e]) => `<li><i class="fa-solid ${e.icono}"></i> <strong>Nv. ${n}:</strong> ${e.texto}</li>`).join("")}</ul>`
     : "";
-  return ChatMessage.create({
+  return crearMensajeChat("peligro", {
     speaker: { alias: "Nivel de peligro" },
     content: `
       <div class="cyd-alerta-cansancio cyd-alerta-peligro">

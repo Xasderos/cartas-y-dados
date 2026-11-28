@@ -10,7 +10,7 @@ import {
   SISTEMA_CONFIG, abalorioDeTrinket, abreviadoPalo, claveClaseDeItem, dadoReducidoMalDeOjo, describirPackCartas,
   efectoPermanenteAbalorio, esAbalorioEterno, especializacionDeClase, estadoAgotamiento, generarNombreMisticoUnico, nombreCaracteristica,
   nombreEstadoElemento, nombreVisibleCarta, opcionesArtilugio, opcionesTrinketsClase, razaBaseDeActor, tieneRasgoRacial,
-  valorCarta, INVOCACIONES, opcionesInvocacion
+  valorCarta, INVOCACIONES, opcionesInvocacion, nombreTamanoIlusion
 } from "../config.mjs";
 import { opcionesDialogoSistema } from "../applications/ventana-dinamica.mjs";
 import { abrirDialogoAccion } from "../applications/dialogo-accion.mjs";
@@ -18,6 +18,8 @@ import { combinarTiradas, enviarMensajeSoloMaster, htmlResolucionDificultad, pub
 import { obtenerOCrearCarpeta } from "../carpetas.mjs";
 import { leerAjuste } from "../settings.mjs";
 import { registrarAbalorioJugado, subirNivelPeligro } from "../peligro.mjs";
+import { categoriaTirada, crearMensajeChat } from "../chat.mjs";
+import { datosReaccionAtaque, htmlResolucionReaccionAtaque } from "../reacciones.mjs";
 
 export class SistemaActor extends Actor {
 
@@ -467,7 +469,7 @@ export class SistemaActor extends Actor {
       opciones.pendientes.map(p => `<p><i class="fa-solid fa-hourglass-half"></i> ${p}: <em>pendiente de definir, lo aplica el Master</em></p>`).join(""),
       cambiaArtilugio ? `<p><i class="fa-solid fa-toolbox"></i> Artilugio de primera: <strong>${SISTEMA_CONFIG.ARTILUGIOS[artilugio].nombre}</strong>${artilugioAnterior ? ` (antes: ${SISTEMA_CONFIG.ARTILUGIOS[artilugioAnterior]?.nombre ?? artilugioAnterior})` : ""}</p>` : ""
     ].join("");
-    await ChatMessage.create({
+    await crearMensajeChat("nivel", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `
         <div class="cyd-carta-jugada">
@@ -771,7 +773,7 @@ export class SistemaActor extends Actor {
 
     await this.robarCantidadCartas(porRobar);
 
-    await ChatMessage.create({
+    await crearMensajeChat("robos", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-clone"></i><p><strong>${this.name}</strong> roba cartas hasta completar su mano (${mano.cards.size}/${limite}).</p></div>`
     });
@@ -838,7 +840,7 @@ export class SistemaActor extends Actor {
     await this._devolverCartasASuMazoOriginal(descarte);
     await mazo.shuffle({ chatNotification: false });
 
-    await ChatMessage.create({
+    await crearMensajeChat("agotamiento", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `
         <div class="cyd-alerta-cansancio">
@@ -887,7 +889,7 @@ export class SistemaActor extends Actor {
     const despues = Math.min(maximo, antes + cantidad);
     if (despues <= antes) return;
     await this.update({ "system.salud.value": despues }, { cydSinAjusteSalud: true });
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-droplet"></i><p><strong>Ritual de sangre:</strong> ${foundry.utils.escapeHTML(this.name)} quema ${cantidad} carta(s) y recupera <strong>${despues - antes}</strong> de Salud (${despues}/${maximo}).</p></div>`
     });
@@ -910,7 +912,7 @@ export class SistemaActor extends Actor {
     const antes = Number(this.system.salud?.value) || 0;
     const despues = antes > 1 ? Math.max(1, antes - perdida) : antes;
     if (despues !== antes) await this.update({ "system.salud.value": despues }, { cydSinAjusteSalud: true });
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `
         <div class="cyd-alerta-cansancio">
@@ -1010,6 +1012,19 @@ export class SistemaActor extends Actor {
     const defensaObjetivo = actorObjetivo.system.defensaTotal ?? actorObjetivo.system.defensa ?? 0;
     const danoCalculado = tirada.esNegativo ? 0 : Math.max(0, tirada.total - defensaObjetivo);
     const impacta = danoCalculado > 0;
+    // (v0.23.0) Reacciones del objetivo y sus aliados (Defensa, Escudo, Influencia ilusoria, reflejo):
+    // `ataque.publico` va en las flags del mensaje público (sin Defensa ni daño) y `ataque.master`
+    // en las del mensaje del Master (`module/reacciones.mjs`). Solo si impacta: si no, no hay daño que reducir.
+    const ataque = impacta ? {
+      publico: {
+        objetivoUuid: actorObjetivo.uuid, objetivoNombre: tokenObjetivo.name,
+        atacanteUuid: this.uuid, atacanteNombre: this.name
+      },
+      master: {
+        objetivoUuid: actorObjetivo.uuid, objetivoNombre: tokenObjetivo.name, atacanteUuid: this.uuid,
+        total: tirada.total, defensa: defensaObjetivo, dano: danoCalculado
+      }
+    } : null;
 
     // Público: sin Defensa ni daño.
     const resultadoPublico = impacta
@@ -1030,6 +1045,7 @@ export class SistemaActor extends Actor {
           <button type="button" class="cyd-btn-aplicar-dano"
                   data-actor-uuid="${actorObjetivo.uuid}"
                   data-atacante-uuid="${this.uuid}"
+                  data-mensaje-ataque="__CYD_MENSAJE__"
                   data-dano="${danoCalculado}">
             <i class="fa-solid fa-droplet"></i> Aplicar ${danoCalculado} de Daño a ${tokenObjetivo.name}
           </button>`
@@ -1047,7 +1063,19 @@ export class SistemaActor extends Actor {
         </div>
       </div>
     `;
-    return { publico, master };
+    return { publico, master, ataque };
+  }
+
+  /**
+   * (v0.23.0) Opciones de `publicarTirada` para enlazar un ataque con las reacciones de su objetivo.
+   * @param {{ataque?: {publico: object, master: object}|null}} resolucion - Resultado de `_htmlResolucionTirada`.
+   * @returns {{flags: object|null, flagsMaster: object|null}}
+   */
+  _opcionesPublicarAtaque(resolucion) {
+    const ataque = resolucion?.ataque ?? null;
+    return ataque
+      ? { flags: { ataque: ataque.publico }, flagsMaster: { ataque: ataque.master } }
+      : { flags: null, flagsMaster: null };
   }
 
   /**
@@ -1080,6 +1108,9 @@ export class SistemaActor extends Actor {
    *   clave de `SISTEMA_CONFIG.ELEMENTOS` o texto libre; se indica en el chat.
    * @param {number} [opciones.bonoExtra=0] - (v0.22.0) Bono a la tirada de la carta principal (Saciar estímulo).
    * @param {string} [opciones.motivoBono=""] - (v0.22.0) Origen del `bonoExtra` (se indica en el chat).
+   * @param {{mensajeId: string, tipo: string}|null} [opciones.reaccionA=null] - (v0.23.0) Reacción a un
+   *   ataque (`module/reacciones.mjs`): el resultado se resta al daño de ese ataque.
+   * (v0.23.0) Fuera de las reacciones, en combate cuenta como una acción del turno (`_autorizarAccion`).
    * (v0.22.0) Invocador · Marca y Combo: los ataques del Invocador y de su invocación contra el objetivo
    * marcado (Token T) suman dados y actualizan la marca (`_contextoMarcaCombo`).
    * (v0.15.0) Abalorios En Juego: con Espada o Daga el Ataque apuntado admite combinar FISC y CONS
@@ -1090,7 +1121,7 @@ export class SistemaActor extends Actor {
   async jugarCarta(cartaId, {
     quemar, modo = "usar", accion = null, cartaApuntadoId = null, puntoDebil = false,
     cartaPotenciarId = null, reaccion = false, resolucion = "auto", comoFisico = false, elemento = null,
-    bonoExtra = 0, motivoBono = ""
+    bonoExtra = 0, motivoBono = "", reaccionA = null
   } = {}) {
     const { mano, enJuego, descarte, quemadas } = this.system.pilasDocumentos;
     if (!mano || !enJuego || !descarte || !quemadas) return null;
@@ -1165,6 +1196,14 @@ export class SistemaActor extends Actor {
       if (!permiso) return null;
       reaccionPorExcepcion = permiso === "excepcion";
     }
+    // (v0.23.0) Acciones por turno en combate (las adicionales no cuentan).
+    const accionLibre = Boolean(configAccion?.adicional);
+    let accionPorExcepcion = false;
+    if (!reaccion) {
+      const permiso = await this._autorizarAccion({ libre: accionLibre });
+      if (!permiso) return null;
+      accionPorExcepcion = permiso === "excepcion";
+    }
 
     // (v0.17.0) Sellar destino: la acción debe ser de la característica sellada (salvo excepción).
     if (!(await this._cumplirDestinoSellado(claveCaract))) return null;
@@ -1185,6 +1224,8 @@ export class SistemaActor extends Actor {
     let bloqueResolucionHtml = "";
     /** HTML de resolución solo para el Master (Defensa y daño del objetivo). */
     let htmlMaster = "";
+    /** (v0.23.0) Opciones de `publicarTirada` para las reacciones al ataque (o la reacción a uno). */
+    let opcionesAtaque = { flags: null, flagsMaster: null };
     const hayPartes = Boolean(cartaApuntado || cartaPotenciar);
 
     // (v0.15.0) Abalorio Amistad: +1 dado a la carta principal si coincide con la característica de
@@ -1225,9 +1266,15 @@ export class SistemaActor extends Actor {
         partes.push({ tirada: await tirarCarta(cartaPotenciar, "misticismo"), etiqueta: `${nombreVisibleCarta(cartaPotenciar)} (Potenciar)` });
       }
       tirada = combinarTiradas(partes, { mitad: Boolean(cartaApuntado), motivoMitad: "Ataque apuntado" });
-      const res = this._htmlResolucionAccion(tirada, tipoResolucion);
+      // (v0.23.0) Una reacción a un ataque se resuelve restando su resultado al daño de ese ataque.
+      const res = reaccionA
+        ? htmlResolucionReaccionAtaque(this, tirada, reaccionA)
+        : this._htmlResolucionAccion(tirada, tipoResolucion);
       bloqueResolucionHtml = tirada.html + res.publico;
       htmlMaster = res.master;
+      opcionesAtaque = reaccionA
+        ? { flags: { reaccionA: datosReaccionAtaque(this, tirada, reaccionA) }, flagsMaster: null }
+        : this._opcionesPublicarAtaque(res);
     }
     // (v0.22.0) Marca y Combo: impacta (hace daño) → marca o la aumenta; si no, se pierde.
     const lineaMarca = marcaCombo ? await this._actualizarMarcaCombo(marcaCombo, tirada) : "";
@@ -1262,6 +1309,8 @@ export class SistemaActor extends Actor {
     const resumenEfectosAuto = await this._aplicarAutomatizacionCarta(carta);
 
     if (reaccion && !reaccionAdicional && this.estaEnCombate()) await this.setFlag("cartas-y-dados", "reaccionUsada", true);
+    // (v0.23.0) Acción del turno de combate («Correr» duplica además el movimiento del turno).
+    if (!reaccion) await this._registrarAccionTurno({ libre: accionLibre, correr: accion === "correr" });
     // (v0.15.0) Última característica jugada (abalorio Amistad de los aliados); el compañero no cuenta.
     if (!configAccion?.mitadAtributos) await this._registrarUltimaCaracteristica(claveCaract);
     await this._marcarAccionMiniTurno();
@@ -1271,6 +1320,7 @@ export class SistemaActor extends Actor {
     // --- Chat ----------------------------------------------------------------------------------
     const etiquetas = [];
     if (reaccion) etiquetas.push(`<span class="cyd-tag-accion"><i class="fa-solid fa-bolt"></i> Reacción${reaccionAdicional ? " adicional (no gasta la reacción)" : ""}${reaccionPorExcepcion ? " (excepción)" : ""}</span>`);
+    if (accionPorExcepcion) etiquetas.push('<span class="cyd-tag-accion"><i class="fa-solid fa-triangle-exclamation"></i> Acción extra (excepción)</span>');
     if (usaEspada) etiquetas.push('<span class="cyd-tag-accion"><i class="fa-solid fa-khanda"></i> Espada: CONS como FISC</span>');
     if (apuntadoMixto) etiquetas.push(`<span class="cyd-tag-accion"><i class="fa-solid fa-gem"></i> ${apuntadoConEspada ? "Espada" : "Daga"}: apuntado FISC + CONS</span>`);
     if (configAccion?.mitadAtributos) etiquetas.push('<span class="cyd-tag-accion"><i class="fa-solid fa-paw"></i> Compañero: mitad de dados</span>');
@@ -1288,7 +1338,7 @@ export class SistemaActor extends Actor {
     if (lineaMarca) lineasExtra.push(lineaMarca);
     if (accion === "correr") {
       const mov = Number(this.system.movimiento?.max) || 0;
-      lineasExtra.push(`<p><i class="fa-solid fa-person-running"></i> Movimiento duplicado: <strong>${mov * 2} m</strong> este turno (${mov} × 2).</p>`);
+      lineasExtra.push(`<p><i class="fa-solid fa-person-running"></i> Movimiento duplicado: <strong>${mov * 2} m</strong> este turno (${mov} × 2).${this.estaEnCombate() ? " El panel de Turno de la ficha ya cuenta con el doble." : ""}</p>`);
     }
     if (cartaApuntado && puntoDebil) {
       lineasExtra.push('<p><i class="fa-solid fa-crosshairs"></i> Apunta al <strong>punto débil</strong>: si impacta, explota su debilidad (efecto a criterio del Master).</p>');
@@ -1324,11 +1374,12 @@ export class SistemaActor extends Actor {
         speaker: ChatMessage.getSpeaker({ actor: this }),
         flavor: saborChat,
         htmlMaster,
-        // «Espera un momento» solo repite tiradas simples (una carta).
-        repeticion: hayPartes ? null : this._datosRepeticionTirada(tirada, { titulo, esAtaque })
+        ...opcionesAtaque,
+        // «Espera un momento» solo repite tiradas simples (una carta). (v0.23.0) Ni las reacciones a un ataque.
+        repeticion: hayPartes || reaccionA ? null : this._datosRepeticionTirada(tirada, { titulo, esAtaque })
       });
     } else {
-      await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: this }), content: saborChat });
+      await crearMensajeChat(categoriaTirada(ChatMessage.getSpeaker({ actor: this })), { speaker: ChatMessage.getSpeaker({ actor: this }), content: saborChat });
     }
 
     return tirada;
@@ -1377,7 +1428,7 @@ export class SistemaActor extends Actor {
       ? `<p class="cyd-tags-auto"><strong>Efectos aplicados:</strong> ${resumenEfectosAuto.join(" · ")}</p>`
       : "";
     const efectoHtml = carta.system.efectoAlJugar;
-    await ChatMessage.create({
+    await crearMensajeChat("cartas", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `
         <div class="cyd-carta-jugada">
@@ -1696,7 +1747,7 @@ export class SistemaActor extends Actor {
     this.prepareData();
 
     const deQuien = nombreAliado ? ` porque <strong>${foundry.utils.escapeHTML(nombreAliado)}</strong> ha quemado una carta` : "";
-    await ChatMessage.create({
+    await crearMensajeChat("robos", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-heart"></i><p><strong>${this.name}</strong> roba una carta${deQuien} (Empatía).</p></div>`
     });
@@ -1745,7 +1796,7 @@ export class SistemaActor extends Actor {
     this.prepareData();
     if (!creada) return false;
     const deQuien = nombreOrigen ? ` gracias a la Promesa de <strong>${escapar(nombreOrigen)}</strong>` : "";
-    await ChatMessage.create({
+    await crearMensajeChat("robos", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-hand-holding-hand"></i><p><strong>${this.name}</strong> mira ${primeras.length} carta(s) de su Mazo${deQuien}, añade una a su mano y baraja el Mazo.</p></div>`
     });
@@ -1858,7 +1909,7 @@ export class SistemaActor extends Actor {
     }
     const [descartada] = await this._extraerCartasDeMazo(mazo, descarte, [carta.id]);
     if (!descartada) return false;
-    await ChatMessage.create({
+    await crearMensajeChat("cartas", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-eye"></i><p><strong>${this.name}</strong> descarta la primera carta de su Mazo (Visión del futuro): <strong>${foundry.utils.escapeHTML(nombreVisibleCarta(descartada))}</strong> (${abreviadoPalo(descartada.system.palo)} · ${descartada.system.tipoDado ?? ""}).</p></div>`
     });
@@ -2179,7 +2230,7 @@ export class SistemaActor extends Actor {
     await this._moverCartaEntrePilas(mano, descarte, cartaId);
     this.prepareData();
     const uuids = objetivos.map(t => t.actor.uuid).join(",");
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `
         <div class="cyd-carta-jugada">
@@ -2506,7 +2557,7 @@ export class SistemaActor extends Actor {
     const escapar = foundry.utils.escapeHTML;
     if (corazonDragon) {
       await this.cambiarAgotamiento(1);
-      await ChatMessage.create({
+      await crearMensajeChat("estados", {
         speaker: ChatMessage.getSpeaker({ actor: this }),
         content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-dragon"></i><p><strong>${escapar(this.name)}</strong> recibe daño con el <strong>Corazón del dragón</strong>: +1 Agotamiento.</p></div>`
       });
@@ -2571,7 +2622,7 @@ export class SistemaActor extends Actor {
     await this._moverCartaEntrePilas(mano, quemarCarta ? quemadas : descarte, carta.id);
     await this.retirarTrinketEnJuego(trinket.id, { quemar: true });
     this.prepareData();
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-carta-jugada"><h3><i class="fa-solid fa-hand-holding-heart"></i> Mártir</h3>${this._lineaCartaUsada(carta, "Quema el abalorio", quemarCarta ? "Carta Quemada" : "Descarte")}</div>`
     });
@@ -2619,7 +2670,7 @@ export class SistemaActor extends Actor {
       return;
     }
     await this.retirarCorazonDragon();
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-dragon"></i><p>El <strong>Corazón del dragón</strong> de <strong>${foundry.utils.escapeHTML(this.name)}</strong> se apaga.</p></div>`
     });
@@ -2653,14 +2704,115 @@ export class SistemaActor extends Actor {
    * @param {number} [delta=1]
    * @returns {Promise<boolean>} false si no quedaba ningún hueco que gastar.
    */
-  async cambiarHuecosIlusion(delta = 1) {
+  async cambiarHuecosIlusion(delta = 1, motivo = "") {
     const { max, usados } = this.huecosIlusion();
-    if (delta > 0 && usados >= max) {
-      ui.notifications.warn(`${this.name} no tiene huecos de ilusión libres (se recuperan al descansar).`);
+    if (delta > 0 && usados + delta > max) {
+      ui.notifications.warn(`${this.name} no tiene ${delta > 1 ? `${delta} huecos` : "huecos"} de ilusión libres (${max - usados}/${max}; se recuperan al descansar).`);
       return false;
     }
     await this.setFlag("cartas-y-dados", "huecosIlusionUsados", Math.min(max, Math.max(0, usados + delta)));
+    // (v0.23.0) Registro de usos de los huecos (en qué se gastaron) hasta el siguiente descanso.
+    const registro = [...(this.getFlag("cartas-y-dados", "usosHuecosIlusion") ?? [])];
+    registro.push({ motivo: motivo || (delta > 0 ? "Gasto manual" : "Recuperado (excepción)"), n: delta });
+    await this.setFlag("cartas-y-dados", "usosHuecosIlusion", registro.slice(-20));
     return true;
+  }
+
+  /**
+   * (v0.23.0) Ilusiones activas del Ilusionista (`flags.cartas-y-dados.ilusiones`): cada una con su
+   * nombre, su tamaño en huecos (1 = pequeña, 2 = mediana, 3 = grande, 4 = enorme...) y notas.
+   * @returns {{id: string, nombre: string, huecos: number, notas: string}[]}
+   */
+  ilusiones() {
+    const lista = this.getFlag("cartas-y-dados", "ilusiones");
+    return Array.isArray(lista) ? lista.filter(i => i?.id) : [];
+  }
+
+  /**
+   * (v0.23.0) Crea una ilusión: gasta tantos huecos como su tamaño (sin huecos libres, como
+   * excepción) y la añade a la lista de ilusiones activas. Disiparla NO devuelve los huecos (se
+   * recuperan al descansar).
+   * @param {{nombre: string, huecos: number, notas?: string}} datos
+   * @returns {Promise<boolean>}
+   */
+  async crearIlusion({ nombre, huecos = 1, notas = "" } = {}) {
+    const n = Math.max(1, Math.floor(Number(huecos) || 1));
+    const texto = String(nombre ?? "").trim() || `Ilusión ${nombreTamanoIlusion(n).toLowerCase()}`;
+    const { libres, max } = this.huecosIlusion();
+    if (n > libres) {
+      if (!(await this._confirmarExcepcion("Sin huecos de ilusión", [`La ilusión necesita ${n} hueco(s) y solo quedan ${libres}/${max} libres.`]))) return false;
+      await this.setFlag("cartas-y-dados", "huecosIlusionUsados", max);
+      const registro = [...(this.getFlag("cartas-y-dados", "usosHuecosIlusion") ?? []), { motivo: `${texto} (excepción)`, n }];
+      await this.setFlag("cartas-y-dados", "usosHuecosIlusion", registro.slice(-20));
+    } else if (!(await this.cambiarHuecosIlusion(n, texto))) {
+      return false;
+    }
+    const ilusion = { id: foundry.utils.randomID(), nombre: texto, huecos: n, notas: String(notas ?? "").trim() };
+    await this.setFlag("cartas-y-dados", "ilusiones", [...this.ilusiones(), ilusion]);
+    const escapar = foundry.utils.escapeHTML;
+    await crearMensajeChat("estados", {
+      speaker: ChatMessage.getSpeaker({ actor: this }),
+      content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-wand-sparkles"></i><p><strong>${escapar(this.name)}</strong> crea una ilusión: <strong>${escapar(texto)}</strong> (${nombreTamanoIlusion(n)}, ${n} hueco(s)), hasta a 10 m. Las ilusiones no pueden atacar.${ilusion.notas ? ` <em>${escapar(ilusion.notas)}</em>` : ""}</p></div>`
+    });
+    return true;
+  }
+
+  /**
+   * (v0.23.0) Disipa una ilusión activa (los huecos no se recuperan hasta el descanso).
+   * @param {string} id
+   * @returns {Promise<void>}
+   */
+  async disiparIlusion(id) {
+    const lista = this.ilusiones();
+    const ilusion = lista.find(i => i.id === id);
+    if (!ilusion) return;
+    await this.setFlag("cartas-y-dados", "ilusiones", lista.filter(i => i.id !== id));
+    await crearMensajeChat("estados", {
+      speaker: ChatMessage.getSpeaker({ actor: this }),
+      content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-wand-sparkles"></i><p>La ilusión <strong>${foundry.utils.escapeHTML(ilusion.nombre)}</strong> de <strong>${foundry.utils.escapeHTML(this.name)}</strong> se disipa.</p></div>`
+    });
+  }
+
+  /**
+   * (v0.23.0) Paso en falso activo (`flags.cartas-y-dados.pasoEnFalso`): radio en metros y turnos.
+   * @returns {{radio: number, turnos: number}|null}
+   */
+  pasoEnFalso() {
+    const datos = this.getFlag("cartas-y-dados", "pasoEnFalso");
+    return Number(datos?.turnos) > 0 ? { radio: Number(datos.radio) || 0, turnos: Number(datos.turnos) } : null;
+  }
+
+  /**
+   * (v0.23.0) Activa Paso en falso (radio X m durante tantos turnos como el nivel del personaje).
+   * @param {number} radio
+   * @returns {Promise<void>}
+   */
+  async activarPasoEnFalso(radio) {
+    const turnos = Math.max(1, Number(this.system.nivelEfectivo) || 1);
+    await this.setFlag("cartas-y-dados", "pasoEnFalso", { radio: Math.max(1, Number(radio) || 1), turnos });
+  }
+
+  /** (v0.23.0) Retira Paso en falso. */
+  async retirarPasoEnFalso() {
+    if (this.getFlag("cartas-y-dados", "pasoEnFalso")) await this.unsetFlag("cartas-y-dados", "pasoEnFalso");
+  }
+
+  /**
+   * (v0.23.0) Fin de turno en combate (`SistemaCombat`): Paso en falso pierde un turno.
+   * @returns {Promise<void>}
+   */
+  async avanzarPasoEnFalso() {
+    const datos = this.pasoEnFalso();
+    if (!datos || !this.isOwner) return;
+    if (datos.turnos > 1) {
+      await this.setFlag("cartas-y-dados", "pasoEnFalso", { ...datos, turnos: datos.turnos - 1 });
+      return;
+    }
+    await this.retirarPasoEnFalso();
+    await crearMensajeChat("estados", {
+      speaker: ChatMessage.getSpeaker({ actor: this }),
+      content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-shoe-prints"></i><p>La ilusión del terreno (<strong>Paso en falso</strong>) de <strong>${foundry.utils.escapeHTML(this.name)}</strong> se desvanece.</p></div>`
+    });
   }
 
   /**
@@ -2701,9 +2853,9 @@ export class SistemaActor extends Actor {
       ui.notifications.info("Las pesadillas ya se mantienen hasta el final del siguiente turno.");
       return false;
     }
-    if (!(await this.cambiarHuecosIlusion(1))) return false;
+    if (!(await this.cambiarHuecosIlusion(1, "Mantener pesadillas"))) return false;
     await this.setFlag("cartas-y-dados", "pesadillas", { ...datos, mantener: true });
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-ghost"></i><p><strong>${foundry.utils.escapeHTML(this.name)}</strong> sacrifica 1 hueco de ilusión: sus <strong>${datos.cantidad} pesadilla(s)</strong> se mantienen un turno más.</p></div>`
     });
@@ -2723,7 +2875,7 @@ export class SistemaActor extends Actor {
       return;
     }
     await this.retirarPesadillas();
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-ghost"></i><p>Las pesadillas de <strong>${foundry.utils.escapeHTML(this.name)}</strong> se desvanecen.</p></div>`
     });
@@ -2777,7 +2929,7 @@ export class SistemaActor extends Actor {
     }
     const asignados = objetivos.map((t, i) => ({ token: t, n: reparto[i] })).filter(a => a.n > 0);
     const speaker = ChatMessage.getSpeaker({ actor: this });
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker,
       content: `<div class="cyd-carta-jugada"><h3><i class="fa-solid fa-ghost"></i> Pesadillas</h3>
         <p><strong>${escapar(this.name)}</strong> lanza sus pesadillas: ${asignados.map(a => `<strong>${escapar(a.token.name)}</strong> (${a.n})`).join(", ")}.</p>
@@ -2834,7 +2986,7 @@ export class SistemaActor extends Actor {
    * Master; se avisa en el chat). Sin reflejos, el prisma sigue hasta agotar sus turnos.
    * @returns {Promise<boolean>}
    */
-  async sacrificarReflejo() {
+  async sacrificarReflejo({ reaccionA = null } = {}) {
     const datos = this.caleidoscopio();
     if (!datos || datos.reflejos <= 0) {
       ui.notifications.warn(`${this.name} no tiene reflejos que sacrificar.`);
@@ -2842,8 +2994,12 @@ export class SistemaActor extends Actor {
     }
     const reflejos = datos.reflejos - 1;
     await this.setFlag("cartas-y-dados", "caleidoscopio", { ...datos, reflejos });
-    await ChatMessage.create({
-      speaker: ChatMessage.getSpeaker({ actor: this }),
+    // (v0.23.0) Desde la tarjeta de un ataque: queda enlazado como reacción (+3 Defensa = −3 al daño)
+    // y se publica como una tirada (nunca se descarta, para no perder el enlace).
+    const speaker = ChatMessage.getSpeaker({ actor: this });
+    await crearMensajeChat(reaccionA ? categoriaTirada(speaker) : "estados", {
+      speaker,
+      flags: reaccionA ? { "cartas-y-dados": { reaccionA: { ...reaccionA, tipo: "reflejo", reduccion: 3, actorUuid: this.uuid, actorNombre: this.name } } } : undefined,
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-clone"></i><p><strong>${foundry.utils.escapeHTML(this.name)}</strong> sacrifica un reflejo del Caleidoscopio: <strong>+3 a la Defensa</strong> solo durante esta defensa (Defensa ${(Number(this.system.defensaTotal) || 0) + 3}). Quedan ${reflejos} reflejo(s).</p></div>`
     });
     return true;
@@ -2862,7 +3018,7 @@ export class SistemaActor extends Actor {
       return;
     }
     await this.retirarCaleidoscopio();
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-clone"></i><p>El prisma del <strong>Caleidoscopio</strong> de <strong>${foundry.utils.escapeHTML(this.name)}</strong> se desvanece.</p></div>`
     });
@@ -2896,6 +3052,10 @@ export class SistemaActor extends Actor {
         </button>`;
     }
     if (carta?.type !== "accion") return "";
+    // (v0.23.0) No se puede volver a guardar la carta que acaba de estar sobre el abalorio.
+    if (this._esUltimaCartaVisto(carta.getFlag("cartas-y-dados", "sourceCardId") ?? "", nombreVisibleCarta(carta))) {
+      return '<p class="cyd-nota-visto"><small><i class="fa-solid fa-eye-low-vision"></i> «Visto» no disponible: esta carta ya estuvo guardada sobre el abalorio.</small></p>';
+    }
     return `
       <button type="button" class="cyd-btn-visto" data-actor-uuid="${this.uuid}"
               data-source-id="${escapar(carta.getFlag("cartas-y-dados", "sourceCardId") ?? "")}" data-nombre="${escapar(nombreVisibleCarta(carta))}">
@@ -2914,6 +3074,10 @@ export class SistemaActor extends Actor {
   async usarVisto(sourceId, nombre = "") {
     const { descarte, quemadas } = this.system.pilasDocumentos ?? {};
     if (!descarte || !quemadas) return false;
+    if (this._esUltimaCartaVisto(sourceId, nombre)) {
+      ui.notifications.warn("No puedes volver a guardar sobre «Visto y No visto» la misma carta que tenías guardada antes.");
+      return false;
+    }
     if (this.cartaVisto()) {
       ui.notifications.warn("Ya hay una carta sobre tu abalorio «Visto y No visto»: usa «No visto» antes de guardar otra.");
       return false;
@@ -2940,9 +3104,13 @@ export class SistemaActor extends Actor {
     await this.setFlag("cartas-y-dados", "cartaVisto", {
       datos, nombre: nombreVisibleCarta(carta), palo: carta.system.palo ?? "", tipoDado: carta.system.tipoDado ?? ""
     });
+    // (v0.23.0) Recuerda la carta para no poder guardarla de nuevo (hasta el fin de escena o el descanso).
+    await this.setFlag("cartas-y-dados", "ultimaCartaVisto", {
+      sourceId: carta.getFlag("cartas-y-dados", "sourceCardId") ?? "", nombre: nombreVisibleCarta(carta)
+    });
     await pila.deleteEmbeddedDocuments("Card", [carta.id]);
     this.prepareData();
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-eye-low-vision"></i><p><strong>Visto:</strong> todo era una ilusión, <strong>${foundry.utils.escapeHTML(this.name)}</strong> NO ha realizado la acción. La carta <strong>${foundry.utils.escapeHTML(nombreVisibleCarta(carta))}</strong> queda sobre su abalorio. Las reacciones a esta acción quedan realizadas.</p></div>`
     });
@@ -2982,12 +3150,25 @@ export class SistemaActor extends Actor {
       if (this.sheet?.rendered) this.sheet.render();
       return false;
     }
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-eye-low-vision"></i><p><strong>No visto:</strong> <strong>${foundry.utils.escapeHTML(this.name)}</strong> no había realizado su acción anterior: la sustituye por la acción con <strong>${foundry.utils.escapeHTML(guardada.nombre)}</strong>.</p></div>`
     });
     if (this.sheet?.rendered) this.sheet.render();
     return true;
+  }
+
+  /**
+   * (v0.23.0) La carta es la última que estuvo guardada sobre «Visto y No visto» (no puede volver a
+   * guardarse). Compara por `sourceCardId` o, si la carta no tiene, por nombre visible.
+   * @param {string} sourceId
+   * @param {string} nombre
+   * @returns {boolean}
+   */
+  _esUltimaCartaVisto(sourceId, nombre) {
+    const ultima = this.getFlag("cartas-y-dados", "ultimaCartaVisto");
+    if (!ultima) return false;
+    return sourceId ? ultima.sourceId === sourceId : Boolean(nombre) && ultima.nombre === nombre;
   }
 
   /**
@@ -3013,9 +3194,25 @@ export class SistemaActor extends Actor {
     const ilusionista = this.esIlusionista();
     const pesadillas = this.pesadillas();
     const guardada = this.cartaVisto();
-    if (!ilusionista && !pesadillas && !guardada) return null;
+    // (v0.23.0) Ilusiones activas, Paso en falso, Caleidoscopio y registro de usos de los huecos.
+    const ilusiones = this.ilusiones().map(i => ({ ...i, tamano: nombreTamanoIlusion(i.huecos) }));
+    const pasoEnFalso = this.pasoEnFalso();
+    const caleidoscopio = this.caleidoscopio();
+    if (!ilusionista && !pesadillas && !guardada && !ilusiones.length && !pasoEnFalso) return null;
+    const huecos = ilusionista ? this.huecosIlusion() : null;
+    const usos = (this.getFlag("cartas-y-dados", "usosHuecosIlusion") ?? [])
+      .map(u => `${u.n > 0 ? "−" : "+"}${Math.abs(u.n)} · ${u.motivo}`);
     return {
-      huecos: ilusionista ? this.huecosIlusion() : null,
+      huecos,
+      opcionesTamano: huecos ? Array.from({ length: Math.max(4, huecos.max) }, (_, k) => ({
+        huecos: k + 1, nombre: nombreTamanoIlusion(k + 1), disponible: k + 1 <= huecos.libres
+      })) : [],
+      usosTooltip: usos.length ? `Usos de los huecos desde el último descanso:<br>${usos.map(u => foundry.utils.escapeHTML(u)).join("<br>")}` : "Aún no has gastado huecos desde el último descanso.",
+      ilusiones,
+      huecosEnIlusiones: ilusiones.reduce((s, i) => s + (Number(i.huecos) || 0), 0),
+      pasoEnFalso,
+      caleidoscopio,
+      hayActivas: Boolean(ilusiones.length || pesadillas || pasoEnFalso || caleidoscopio),
       pesadillas,
       cartaVisto: guardada ? {
         nombre: guardada.nombre, palo: abreviadoPalo(guardada.palo), tipoDado: guardada.tipoDado,
@@ -3065,7 +3262,7 @@ export class SistemaActor extends Actor {
   async aplicarMalDeOjo(turnos, origen = "") {
     const n = Math.max(1, Math.floor(Number(turnos) || 1));
     await this.setFlag("cartas-y-dados", "malDeOjo", { turnos: n, origen: String(origen ?? "") });
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-eye-slash"></i><p><strong>${foundry.utils.escapeHTML(this.name)}</strong> está bajo el <strong>Mal de ojo</strong>${origen ? ` de ${foundry.utils.escapeHTML(origen)}` : ""} durante <strong>${n} turno(s)</strong>: sus cartas de Misticismo bajan una categoría de dado.</p></div>`
     });
@@ -3092,7 +3289,7 @@ export class SistemaActor extends Actor {
       return;
     }
     await this.retirarMalDeOjo();
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-eye"></i><p>El <strong>Mal de ojo</strong> sobre <strong>${foundry.utils.escapeHTML(this.name)}</strong> se desvanece.</p></div>`
     });
@@ -3201,7 +3398,7 @@ export class SistemaActor extends Actor {
       texto = `${origen ? `${escapar(origen)} sella` : "Queda sellado"} el destino de <strong>${escapar(this.name)}</strong>: su siguiente acción debe ser de <strong>${etiqueta}</strong>.`;
     }
     this.prepareData();
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-lock"></i><p>${texto}</p></div>`
     });
@@ -3250,7 +3447,7 @@ export class SistemaActor extends Actor {
     if (this.system.agotamiento?.efectos?.unTrinket) await this._reducirTrinketsPorAgotamiento();
     const lista = (this.system.agotamiento?.activos ?? [])
       .map(e => `<li><i class="fa-solid ${e.icono}"></i> <strong>Nv. ${e.nivel}:</strong> ${e.texto}</li>`).join("");
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `
         <div class="cyd-alerta-cansancio">
@@ -3288,7 +3485,7 @@ export class SistemaActor extends Actor {
       return;
     }
     await this.retirarCorrupcionFisica();
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-biohazard"></i><p>La <strong>Corrupción física</strong> de <strong>${foundry.utils.escapeHTML(this.name)}</strong> desaparece.</p></div>`
     });
@@ -3667,7 +3864,7 @@ export class SistemaActor extends Actor {
     invocacion.prepareData();
     const token = await this._colocarTokenInvocacion(invocacion);
     const escapar = foundry.utils.escapeHTML;
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `
         <div class="cyd-carta-jugada">
@@ -3700,7 +3897,7 @@ export class SistemaActor extends Actor {
     await this.setFlag("cartas-y-dados", "invocacion.activa", false);
     if (this.getFlag("cartas-y-dados", "marcaCombo")) await this.unsetFlag("cartas-y-dados", "marcaCombo");
     const escapar = foundry.utils.escapeHTML;
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-person-walking-arrow-loop-left"></i><p><strong>${escapar(this.name)}</strong> deshace su invocación${invocacion ? ` (${escapar(invocacion.name)})` : ""}: las cartas de su mano van al Descarte.</p></div>`
     });
@@ -3844,7 +4041,7 @@ export class SistemaActor extends Actor {
     await this.update({ "system.salud.value": Math.max(1, Number(this.system.salud?.maxTotal) || 1) });
     await this._limpiarEstadoAcciones();
     this.prepareData();
-    await ChatMessage.create({
+    await crearMensajeChat("escena", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-campground"></i><p><strong>${foundry.utils.escapeHTML(this.name)}</strong> descansa: recupera su Salud y su Agotamiento vuelve a 0 (las Cartas Quemadas, compartidas, vuelven con el descanso de su Invocador).</p></div>`
     });
@@ -4023,7 +4220,7 @@ export class SistemaActor extends Actor {
     }
     const carta = cartas[Math.floor(Math.random() * cartas.length)];
     const escapar = foundry.utils.escapeHTML;
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: invocacion }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-shuffle"></i><p><strong>Saciar estímulo:</strong> ${escapar(invocacion.name)} usa al azar <strong>${escapar(nombreVisibleCarta(carta))}</strong> (${abreviadoPalo(carta.system.palo)} ${escapar(carta.system.tipoDado ?? "")}) con +${x}.</p></div>`
     });
@@ -4146,15 +4343,125 @@ export class SistemaActor extends Actor {
    * descanso o a mano desde la ficha).
    * @returns {Promise<void>}
    */
-  async restablecerReaccion() {
+  async restablecerReaccion({ soloReaccion = false } = {}) {
     if (!this.isOwner) return;
+    // (v0.23.0) Desde la ficha (excepción) solo se recupera la reacción.
+    if (soloReaccion) {
+      if (this.getFlag("cartas-y-dados", "reaccionUsada")) await this.unsetFlag("cartas-y-dados", "reaccionUsada");
+      return;
+    }
     // (v0.15.0) También el uso por turno de los abalorios Empatía y (v0.17.0) Preservación espiritual.
-    for (const clave of ["reaccionUsada", "empatiaUsada", "preservacionUsada"]) {
+    // (v0.23.0) Y el uso del turno de combate (acciones y movimiento): empieza un turno nuevo.
+    for (const clave of ["reaccionUsada", "empatiaUsada", "preservacionUsada", "turnoCombate"]) {
       if (this.getFlag("cartas-y-dados", clave)) await this.unsetFlag("cartas-y-dados", clave);
     }
     // (v0.22.0) Invocador: la invocación comparte el turno y también recupera su reacción.
     const invocacion = this.actorInvocacion();
     if (invocacion?.isOwner) await invocacion.restablecerReaccion();
+  }
+
+  /* ======================================================================== */
+  /*  (v0.23.0) SEGUIMIENTO DEL TURNO EN COMBATE: ACCIONES Y MOVIMIENTO        */
+  /* ======================================================================== */
+
+  /**
+   * Uso del turno en combate (`flags.cartas-y-dados.turnoCombate`): acciones realizadas, metros
+   * movidos y si ha corrido (movimiento × 2). Se reinicia al empezar su turno (`restablecerReaccion`),
+   * al terminar el combate y al descansar. La invocación lleva su propio registro (comparte el turno
+   * de su Invocador, que también lo reinicia).
+   * @returns {{acciones: number, movimiento: number, correr: boolean}}
+   */
+  turnoCombate() {
+    const datos = this.getFlag("cartas-y-dados", "turnoCombate") ?? {};
+    return {
+      acciones: Math.max(0, Number(datos.acciones) || 0),
+      movimiento: Math.max(0, Number(datos.movimiento) || 0),
+      correr: Boolean(datos.correr)
+    };
+  }
+
+  /**
+   * Acciones por turno (ajuste del mundo `accionesPorTurno`, def. 1).
+   * @returns {number}
+   */
+  accionesMaximasTurno() {
+    return Math.max(1, Math.floor(Number(leerAjuste("accionesPorTurno", 1)) || 1));
+  }
+
+  /**
+   * Metros que puede mover en este turno: su Movimiento (× 2 si ha corrido).
+   * @returns {number}
+   */
+  movimientoMaximoTurno() {
+    const base = Math.max(0, Number(this.system.movimiento?.max) || 0);
+    return this.turnoCombate().correr ? base * 2 : base;
+  }
+
+  /**
+   * Comprueba si el Actor puede realizar una acción más en su turno de combate. Fuera de combate,
+   * las acciones adicionales y las que no gastan acción siempre pueden. Si ya agotó sus acciones,
+   * ofrece hacerlo como excepción.
+   * @param {Object} [opciones]
+   * @param {boolean} [opciones.libre=false] - Acción adicional o que no gasta acción.
+   * @returns {Promise<"ok"|"excepcion"|null>} null si se cancela.
+   */
+  async _autorizarAccion({ libre = false } = {}) {
+    if (libre || !this.estaEnCombate()) return "ok";
+    const { acciones } = this.turnoCombate();
+    const maximo = this.accionesMaximasTurno();
+    if (acciones < maximo) return "ok";
+    return (await this._confirmarExcepcion("Acciones agotadas", [
+      `Ya ha realizado ${acciones} acción(es) en este turno (máximo ${maximo}).`
+    ])) ? "excepcion" : null;
+  }
+
+  /**
+   * Anota una acción realizada en el turno de combate (no cuenta fuera de combate ni las libres).
+   * @param {Object} [opciones]
+   * @param {boolean} [opciones.libre=false] - Acción adicional o que no gasta acción.
+   * @param {boolean} [opciones.correr=false] - Acción «Correr»: duplica el movimiento del turno.
+   * @returns {Promise<void>}
+   */
+  async _registrarAccionTurno({ libre = false, correr = false } = {}) {
+    if (!this.isOwner || !this.estaEnCombate()) return;
+    const actual = this.turnoCombate();
+    if (libre && !correr) return;
+    await this.setFlag("cartas-y-dados", "turnoCombate", {
+      ...actual,
+      acciones: actual.acciones + (libre ? 0 : 1),
+      correr: actual.correr || correr
+    });
+  }
+
+  /**
+   * Suma metros al movimiento del turno de combate (lo llama `module/turno.mjs` al mover el Token).
+   * @param {number} metros
+   * @returns {Promise<{movimiento: number, maximo: number}|null>} null fuera de combate.
+   */
+  async registrarMovimientoTurno(metros) {
+    const m = Math.max(0, Number(metros) || 0);
+    if (!m || !this.isOwner || !this.estaEnCombate()) return null;
+    const actual = this.turnoCombate();
+    const movimiento = Math.round((actual.movimiento + m) * 100) / 100;
+    await this.setFlag("cartas-y-dados", "turnoCombate", { ...actual, movimiento });
+    return { movimiento, maximo: this.movimientoMaximoTurno() };
+  }
+
+  /**
+   * Reinicia el uso del turno (acciones y movimiento). `parte`: "acciones", "movimiento" o todo.
+   * @param {"acciones"|"movimiento"|null} [parte=null]
+   * @returns {Promise<void>}
+   */
+  async restablecerTurno(parte = null) {
+    if (!this.isOwner || !this.getFlag("cartas-y-dados", "turnoCombate")) return;
+    if (!parte) {
+      await this.unsetFlag("cartas-y-dados", "turnoCombate");
+      return;
+    }
+    const actual = this.turnoCombate();
+    await this.setFlag("cartas-y-dados", "turnoCombate", parte === "acciones"
+      ? { ...actual, acciones: 0 }
+      : { ...actual, movimiento: 0, correr: false });
   }
 
   /**
@@ -4164,7 +4471,20 @@ export class SistemaActor extends Actor {
    */
   contextoAcciones() {
     const mini = this.getFlag("cartas-y-dados", "miniTurno") ?? null;
+    // (v0.23.0) Uso del turno de combate: acciones y metros.
+    const turno = this.turnoCombate();
+    const accionesMax = this.accionesMaximasTurno();
+    const movimientoMax = this.movimientoMaximoTurno();
     return {
+      turno: {
+        acciones: turno.acciones,
+        accionesMax,
+        accionesAgotadas: turno.acciones >= accionesMax,
+        movimiento: turno.movimiento,
+        movimientoMax,
+        movimientoExcedido: turno.movimiento > movimientoMax,
+        correr: turno.correr
+      },
       enCombate: this.estaEnCombate(),
       reaccionUsada: Boolean(this.getFlag("cartas-y-dados", "reaccionUsada")),
       sinReacciones: Boolean(this.system.agotamiento?.efectos?.sinReacciones),
@@ -4205,7 +4525,7 @@ export class SistemaActor extends Actor {
     const texto = reaccion
       ? `reacciona fuera de combate: roba <strong>${cantidad}</strong> cartas (el doble de su Mano Máx. ${limite}), una sola vez: no puede robar más y, si no tiene la carta adecuada, la reacción falla. Solo puede reaccionar cuando quien inició la acción haya elegido su carta.`
       : `inicia una acción fuera de combate: roba <strong>${cantidad}</strong> cartas (el doble de su Mano Máx. ${limite}). Puede seguir robando manos de ${limite}; cada mano extra tarda un turno más.`;
-    await ChatMessage.create({
+    await crearMensajeChat("robos", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid ${reaccion ? "fa-bolt" : "fa-hourglass-start"}"></i><p><strong>${this.name}</strong> ${texto}</p></div>`
     });
@@ -4233,7 +4553,7 @@ export class SistemaActor extends Actor {
     await this.robarCantidadCartas(limite);
     const manos = (Number(mini.manos) || 2) + 1;
     await this.setFlag("cartas-y-dados", "miniTurno", { ...mini, manos });
-    await ChatMessage.create({
+    await crearMensajeChat("robos", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-clone"></i><p><strong>${this.name}</strong> no está satisfecho y roba otra mano (<strong>${limite}</strong> cartas). La acción ya le lleva <strong>${manos - 1}</strong> turno(s) más de lo normal.</p></div>`
     });
@@ -4299,7 +4619,7 @@ export class SistemaActor extends Actor {
     const mensaje = reaccionFallida
       ? `<div class="cyd-chat-aviso"><i class="fa-solid fa-ban"></i><p><strong>${this.name}</strong> no encuentra la carta adecuada: <strong>la reacción falla</strong>${textos[destino] ? ` (${textos[destino].replace(/^y /, "")})` : ""}.</p></div>`
       : `<div class="cyd-chat-aviso"><i class="fa-solid fa-hourglass-end"></i><p><strong>${this.name}</strong> termina su ${mini.esReaccion ? "reacción" : "acción"} fuera de combate ${textos[destino]}.</p></div>`;
-    await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: this }), content: mensaje });
+    await crearMensajeChat("robos", { speaker: ChatMessage.getSpeaker({ actor: this }), content: mensaje });
     return true;
   }
 
@@ -4325,7 +4645,7 @@ export class SistemaActor extends Actor {
     await this._moverCartaEntrePilas(mano, descarte, carta.id);
     this.prepareData();
 
-    await ChatMessage.create({
+    await crearMensajeChat("cartas", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `
         <div class="cyd-carta-jugada">
@@ -4358,7 +4678,7 @@ export class SistemaActor extends Actor {
     await this._moverCartaEntrePilas(mano, quemadas, carta.id);
     this.prepareData();
 
-    await ChatMessage.create({
+    await crearMensajeChat("cartas", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `
         <div class="cyd-carta-jugada">
@@ -4400,7 +4720,7 @@ export class SistemaActor extends Actor {
     await this._moverCartaEntrePilas(mano, descarte, cartaCoste.id);
     await this._extraerCartasDeMazo(trinkets, mano, [cartaTrinket.id]);
 
-    await ChatMessage.create({
+    await crearMensajeChat("cartas", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-gem"></i><p><strong>${this.name}</strong> descarta <em>${nombreVisibleCarta(cartaCoste)}</em> y añade el Trinket <strong>${nombreVisibleCarta(cartaTrinket)}</strong> a su mano.</p></div>`
     });
@@ -4430,7 +4750,7 @@ export class SistemaActor extends Actor {
 
     await this._moverCartaEntrePilas(enJuego, destino, trinket.id);
 
-    await ChatMessage.create({
+    await crearMensajeChat("cartas", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso">${iconoAccion}<p><strong>${this.name}</strong> ${textoAccion} su Trinket activo <strong>${nombreVisibleCarta(trinket)}</strong>${eterno ? " (Abalorio Eterno: al dejar de estar en juego se quema)" : ""}.</p></div>`
     });
@@ -4467,7 +4787,7 @@ export class SistemaActor extends Actor {
     await this._limpiarEstadoAcciones();
     this.prepareData();
 
-    await ChatMessage.create({
+    await crearMensajeChat("escena", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-rotate"></i><p><strong>Fin de Escena / Combate (${this.name}):</strong> Su Mano, su Descarte y sus Trinkets en juego regresan a sus respectivos mazos y se barajan.</p></div>`
     });
@@ -4483,7 +4803,17 @@ export class SistemaActor extends Actor {
    */
   async realizarDescanso({ comodo = false } = {}) {
     const { mazo, trinkets, mano, enJuego, descarte, quemadas } = this.system.pilasDocumentos;
-    if (!mazo) return;
+    if (!mazo) {
+      // (v0.23.0) Sin pilas (PNJ sin Mazo de Jefe): el descanso solo recupera la Salud.
+      const textoSalud = await this._recuperarSaludDescanso();
+      if (textoSalud) {
+        await crearMensajeChat("escena", {
+          speaker: ChatMessage.getSpeaker({ actor: this }),
+          content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-campground"></i><p><strong>${foundry.utils.escapeHTML(this.name)}</strong> descansa.${textoSalud}</p></div>`
+        });
+      }
+      return;
+    }
     // (v0.22.0) Invocador: la invocación se restablece (Salud, Agotamiento y Quemadas) al descansar.
     if (this.esInvocacion()) return this.restablecerInvocacion();
     const invocacion = this.actorInvocacion();
@@ -4510,11 +4840,17 @@ export class SistemaActor extends Actor {
     if (comodo) recargaRasgos["system.rasgosRaza.alquimiaUsada"] = false;
     await this.update(recargaRasgos);
     // (v0.19.0) Ilusionista: los huecos de ilusión se recuperan al descansar.
-    if (this.getFlag("cartas-y-dados", "huecosIlusionUsados")) await this.unsetFlag("cartas-y-dados", "huecosIlusionUsados");
+    // (v0.23.0) Con ellos se limpia el registro de usos y se disipan las ilusiones y el Paso en falso.
+    for (const clave of ["huecosIlusionUsados", "usosHuecosIlusion", "ilusiones", "pasoEnFalso"]) {
+      if (this.getFlag("cartas-y-dados", clave)) await this.unsetFlag("cartas-y-dados", clave);
+    }
     // (v0.15.0) Un Abalorio Eterno que sale de Quemadas vuelve directamente a estar En Juego.
     await this._asegurarAbaloriosEternos();
     await this._limpiarEstadoAcciones();
     this.prepareData();
+
+    // (v0.23.0) Después de devolver los Trinkets y bajar el Agotamiento (Salud Máx. ya recalculada).
+    const textoSalud = await this._recuperarSaludDescanso();
 
     const textoAgotamiento = recupera
       ? `Descanso cómodo: recupera <strong>1 punto de Agotamiento</strong> (${agotamientoAntes} → ${agotamientoAntes - 1}).`
@@ -4523,10 +4859,26 @@ export class SistemaActor extends Actor {
         : agotamientoAntes > 0
           ? `Descanso incómodo o amenazado: su Agotamiento (${agotamientoAntes}) no se recupera.`
           : "";
-    await ChatMessage.create({
+    await crearMensajeChat("escena", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
-      content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-campground"></i><p><strong>${this.name}</strong> descansa: recupera su Mano, su Descarte y sus <strong>Cartas Quemadas</strong> y baraja sus mazos. ${textoAgotamiento}</p></div>`
+      content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-campground"></i><p><strong>${this.name}</strong> descansa: recupera su Mano, su Descarte y sus <strong>Cartas Quemadas</strong> y baraja sus mazos.${textoSalud} ${textoAgotamiento}</p></div>`
     });
+  }
+
+  /**
+   * (v0.23.0) Descanso: la Salud vuelve a la Salud Máx. Un Actor a 0 o menos de Salud no se cura
+   * descansando (debe curarse antes, p. ej. tras una muerte por Salud 0).
+   * @returns {Promise<string>} Texto HTML para el aviso del chat ("" si no cambia nada).
+   */
+  async _recuperarSaludDescanso() {
+    if (!this.isOwner) return "";
+    this.prepareData();
+    const saludAntes = Number(this.system.salud?.value) || 0;
+    const saludMax = Number(this.system.salud?.maxTotal) || 0;
+    if (saludAntes <= 0) return " No recupera Salud: está a 0 o menos (debe curarse antes).";
+    if (saludAntes >= saludMax) return "";
+    await this.update({ "system.salud.value": saludMax });
+    return ` Recupera su <strong>Salud</strong> al máximo (${saludAntes} → ${saludMax}).`;
   }
 
   /**
@@ -4536,7 +4888,7 @@ export class SistemaActor extends Actor {
    */
   async _limpiarEstadoAcciones() {
     if (!this.isOwner) return;
-    for (const clave of ["reaccionUsada", "miniTurno", "empatiaUsada", "preservacionUsada"]) {
+    for (const clave of ["reaccionUsada", "miniTurno", "empatiaUsada", "preservacionUsada", "ultimaCartaVisto", "turnoCombate"]) {
       if (this.getFlag("cartas-y-dados", clave)) await this.unsetFlag("cartas-y-dados", clave);
     }
   }
@@ -4721,7 +5073,7 @@ export class SistemaActor extends Actor {
         ? SISTEMA_CONFIG.AGOTAMIENTO_NIVELES.filter(e => e.nivel === nuevo)
         : SISTEMA_CONFIG.AGOTAMIENTO_NIVELES.filter(e => e.nivel > anterior && e.nivel <= nuevo);
       const lista = nuevas.map(e => `<li><i class="fa-solid ${e.icono}"></i> <strong>Nv. ${e.nivel}:</strong> ${e.texto}</li>`).join("");
-      await ChatMessage.create({
+      await crearMensajeChat("agotamiento", {
         speaker: ChatMessage.getSpeaker({ actor: this }),
         content: `
           <div class="cyd-alerta-cansancio">
@@ -4749,7 +5101,7 @@ export class SistemaActor extends Actor {
       } catch (error) {
         console.warn("[Cartas y Dados] No se pudo aplicar el estado 'dead' por Agotamiento", error);
       }
-      await ChatMessage.create({
+      await crearMensajeChat("agotamiento", {
         speaker: ChatMessage.getSpeaker({ actor: this }),
         content: `<div class="cyd-alerta-cansancio"><h4><i class="fa-solid fa-skull"></i> Muerte por Agotamiento</h4><p><strong>${this.name}</strong> alcanza el Agotamiento ${estado.maximo} y muere.</p></div>`
       });
@@ -4789,7 +5141,7 @@ export class SistemaActor extends Actor {
     }
     this.prepareData();
 
-    await ChatMessage.create({
+    await crearMensajeChat("agotamiento", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-fire"></i><p><strong>${this.name}</strong> no puede mantener tantos Trinkets por el Agotamiento y quema: <strong>${quemados.join(", ")}</strong>.</p></div>`
     });
@@ -5046,7 +5398,7 @@ export class SistemaActor extends Actor {
         </button>`;
     }
 
-    await ChatMessage.create({
+    await crearMensajeChat("estados", {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       content: `
         <div class="cyd-carta-jugada">
@@ -5102,9 +5454,14 @@ export class SistemaActor extends Actor {
     tipoDado = "d6",
     bonoTirada = 0,
     esAtaque = true,
-    descripcion = ""
+    descripcion = "",
+    reaccionA = null
   } = {}) {
     this.prepareData();
+    // (v0.23.0) Una reacción a un ataque (PNJ sin Mazo de Jefe que se defiende) usa la reacción;
+    // cualquier otra tirada rápida en combate cuenta como acción del turno.
+    if (reaccionA && !(await this._autorizarReaccion())) return null;
+    if (!reaccionA && !(await this._autorizarAccion())) return null;
     // (v0.17.0) Sellar destino: la acción debe ser de la característica sellada (salvo excepción).
     if (!(await this._cumplirDestinoSellado(caracteristica))) return null;
     const cantidadDados = this.system.caracteristicasTotales?.[caracteristica]
@@ -5120,13 +5477,19 @@ export class SistemaActor extends Actor {
       speaker: ChatMessage.getSpeaker({ actor: this }), titulo,
       resultadoFijo: malDeOjo?.resultadoFijo ?? null, motivoFijo: malDeOjo?.motivoFijo ?? ""
     });
-    const resolucion = this._htmlResolucionTirada(tirada, esAtaque, "Dificultad");
+    const resolucion = reaccionA
+      ? htmlResolucionReaccionAtaque(this, tirada, reaccionA)
+      : this._htmlResolucionTirada(tirada, esAtaque, "Dificultad");
     const bloqueResolucionHtml = tirada.html + resolucion.publico;
     const htmlMaster = resolucion.master;
+    const opcionesAtaque = reaccionA
+      ? { flags: { reaccionA: datosReaccionAtaque(this, tirada, reaccionA) }, flagsMaster: null }
+      : this._opcionesPublicarAtaque(resolucion);
 
     const saborChat = `
       <div class="cyd-carta-jugada">
         <h3>${esAtaque ? '<i class="fa-solid fa-crosshairs"></i>' : '<i class="fa-solid fa-bolt"></i>'} ${titulo}</h3>
+        ${reaccionA ? '<p class="cyd-tags-accion-fila"><span class="cyd-tag-accion"><i class="fa-solid fa-bolt"></i> Reacción</span></p>' : ""}
         ${malDeOjo ? `<p class="cyd-tags-accion-fila">${this._etiquetaMalDeOjo(tipoDado)}</p>` : ""}
         <p><strong>Atributo:</strong> ${caracteristica.toUpperCase()} (${cantidadDados}${malDeOjo?.tipoDado ?? tipoDado})</p>
         ${bloqueResolucionHtml}
@@ -5138,8 +5501,12 @@ export class SistemaActor extends Actor {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       flavor: saborChat,
       htmlMaster,
-      repeticion: this._datosRepeticionTirada(tirada, { titulo, esAtaque, etiquetaDificultad: "Dificultad" })
+      ...opcionesAtaque,
+      repeticion: reaccionA ? null : this._datosRepeticionTirada(tirada, { titulo, esAtaque, etiquetaDificultad: "Dificultad" })
     });
+    // (v0.23.0) Reacción usada o acción del turno.
+    if (reaccionA && this.estaEnCombate()) await this.setFlag("cartas-y-dados", "reaccionUsada", true);
+    if (!reaccionA) await this._registrarAccionTurno();
     await this.retirarDestinoSellado(); // (v0.17.0) Sellar destino: la acción ya se ha realizado
 
     return tirada;
@@ -5166,7 +5533,7 @@ export class SistemaActor extends Actor {
 
     // Habilidad pasiva / no activable: solo se publica su efecto en el chat.
     if (!item.system.esActivable) {
-      await ChatMessage.create({
+      await crearMensajeChat(categoriaTirada(ChatMessage.getSpeaker({ actor: this })), {
         speaker: ChatMessage.getSpeaker({ actor: this }),
         content: `<div class="cyd-carta-jugada"><h3><i class="fa-solid fa-wand-magic-sparkles"></i> ${item.name}</h3><div>${item.system.descripcion || ""}</div></div>`
       });
@@ -5175,6 +5542,9 @@ export class SistemaActor extends Actor {
 
     // (v0.14.0) Reacción: Agotamiento 4+ y una por turno en combate (salvo excepción).
     if (reaccion && !(await this._autorizarReaccion())) return null;
+    // (v0.23.0) Acciones por turno en combate (las habilidades que no gastan acción no cuentan).
+    const accionLibre = Boolean(item.system.sinAccion);
+    if (!reaccion && !(await this._autorizarAccion({ libre: accionLibre }))) return null;
 
     const pilas = this.system.pilasDocumentos ?? {};
     const mano = pilas.mano ?? null;
@@ -5266,7 +5636,7 @@ export class SistemaActor extends Actor {
       // (v0.22.0) Invocador · Restitución: exige la invocación presente (si no, no se gasta nada).
       const restitucion = efectoSinTirada === "restitucion" ? await this._resolverRestitucion() : null;
       if (efectoSinTirada === "restitucion" && !restitucion) return null;
-      await ChatMessage.create({
+      await crearMensajeChat(categoriaTirada(ChatMessage.getSpeaker({ actor: this })), {
         speaker: ChatMessage.getSpeaker({ actor: this }),
         content: `
           <div class="cyd-carta-jugada">
@@ -5283,8 +5653,9 @@ export class SistemaActor extends Actor {
 
       if (cartaElegida) await this._moverCartaEntrePilas(mano, quemadas, cartaElegida.id);
       if (reaccion && this.estaEnCombate()) await this.setFlag("cartas-y-dados", "reaccionUsada", true);
+      if (!reaccion) await this._registrarAccionTurno({ libre: accionLibre }); // (v0.23.0)
       await this._registrarUltimaCaracteristica("misticismo"); // (v0.15.0) abalorio Amistad
-    await this._marcarAccionMiniTurno();
+      await this._marcarAccionMiniTurno();
       await this.retirarDestinoSellado(); // (v0.17.0) Sellar destino: la acción ya se ha realizado
       this.prepareData();
       if (this.sheet?.rendered) this.sheet.render();
@@ -5351,11 +5722,14 @@ export class SistemaActor extends Actor {
     // aliado con T, el Caleidoscopio lo aplica el Master con el botón de `_htmlValorX`).
     const exitoX = !tirada.esNegativo && Number(tirada.total) > 0;
     if (efectoX === "pesadillas" && exitoX) await this.activarPesadillas(Number(tirada.total));
+    if (efectoX === "pasoEnFalso" && exitoX) await this.activarPasoEnFalso(Number(tirada.total)); // (v0.23.0)
     if (efectoX === "caleidoscopio" && exitoX && (tokenObjetivoX?.actor ?? this).id === this.id) {
       await this.aplicarCaleidoscopio(Number(tirada.total), this.name);
     }
     const bloqueResolucionHtml = resolucion.publico;
     const htmlMaster = resolucion.master;
+    // (v0.23.0) Ataque con objetivo: el objetivo y sus aliados pueden reaccionar desde la tarjeta.
+    const opcionesAtaque = this._opcionesPublicarAtaque(resolucion);
 
     // (v0.16.0) Cartas CONS de la Descarga elemental: al Descarte (o Quemadas si se queman).
     const efectosAgotamiento = this.system.agotamiento?.efectos ?? {};
@@ -5395,6 +5769,7 @@ export class SistemaActor extends Actor {
       speaker: ChatMessage.getSpeaker({ actor: this }),
       flavor: saborChat,
       htmlMaster,
+      ...opcionesAtaque,
       // «Espera un momento» solo repite tiradas simples (sin cartas CONS de la Descarga).
       repeticion: hayPartes ? null : this._datosRepeticionTirada(tirada, {
         titulo: item.name, esAtaque: esAtaque || esDescarga, etiquetaDificultad: "Dificultad", valorX: usaValorX, efectoX,
@@ -5416,6 +5791,7 @@ export class SistemaActor extends Actor {
     if (efectoX === "restaurarVinculo" && !tirada.esNegativo) await this.robarCantidadCartas(1, { elegirMano: true });
 
     if (reaccion && this.estaEnCombate()) await this.setFlag("cartas-y-dados", "reaccionUsada", true);
+    if (!reaccion) await this._registrarAccionTurno({ libre: accionLibre }); // (v0.23.0)
     await this._registrarUltimaCaracteristica("misticismo"); // (v0.15.0) abalorio Amistad
     await this._marcarAccionMiniTurno();
     await this.retirarDestinoSellado(); // (v0.17.0) Sellar destino: la acción ya se ha realizado

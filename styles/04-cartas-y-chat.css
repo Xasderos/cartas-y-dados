@@ -665,3 +665,180 @@ button.cyd-btn-perder-vida i {
   margin-right: 4px;
   color: var(--cyd-azul);
 }
+
+/* ======================================================================== */
+/*  TOTAL DE LA TIRADA (v0.23.0): caja destacada sobre el desglose          */
+/* ======================================================================== */
+
+.cyd-total-tirada {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px 10px;
+  margin: 6px 0;
+  padding: 4px 8px;
+  border: 1px solid var(--cyd-oro-linea);
+  border-radius: var(--cyd-radio);
+  background: var(--cyd-oro-velo);
+}
+
+.cyd-total-etiqueta {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cyd-texto-suave);
+}
+
+.cyd-total-valor {
+  font-family: var(--cyd-fuente-titulo);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--cyd-texto);
+}
+
+.cyd-total-nota {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--cyd-texto-suave);
+}
+
+.cyd-total-tirada.cyd-total-critico {
+  border-color: var(--cyd-oro);
+}
+
+.cyd-total-tirada.cyd-total-critico .cyd-total-nota i {
+  color: var(--cyd-oro);
+}
+
+.cyd-total-tirada.cyd-total-pifia,
+.cyd-total-tirada.cyd-total-negativo {
+  border-color: var(--cyd-peligro);
+  background: color-mix(in srgb, var(--cyd-peligro) 8%, transparent);
+}
+
+.cyd-total-tirada.cyd-total-negativo .cyd-total-valor,
+.cyd-total-tirada.cyd-total-pifia .cyd-total-nota i,
+.cyd-total-tirada.cyd-total-negativo .cyd-total-nota i {
+  color: var(--cyd-peligro);
+}
+
+/* Los dados de Foundry de una tirada del sistema pasan a segundo plano frente a la caja del total */
+.cyd-mensaje-tirada .message-content .dice-roll .dice-total {
+  font-size: var(--font-size-14, 0.875rem);
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+/* ======================================================================== */
+/*  REACCIONES AL ATAQUE (v0.23.0, module/reacciones.mjs)                    */
+/* ======================================================================== */
+
+.cyd-reacciones-ataque {
+  margin-top: 6px;
+  padding: 4px 8px;
+  border-left: 2px solid var(--cyd-oro-linea, rgba(231, 209, 177, 0.28));
+  font-size: 0.85rem;
+}
+
+.cyd-reacciones-titulo {
+  margin: 0 0 2px;
+  font-weight: 700;
+}
+
+.cyd-reacciones-titulo i,
+.cyd-reacciones-lista i {
+  color: var(--cyd-azul, #8ea7d4);
+}
+
+.cyd-reacciones-lista {
+  margin: 2px 0;
+  padding-left: 1.1em;
+}
+
+.cyd-reacciones-vacio {
+  margin: 2px 0;
+  opacity: 0.85;
+}
+
+.cyd-reacciones-botones {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+button.cyd-btn-reaccion {
+  width: 100%;
+  height: auto;
+  white-space: normal;
+}
+
+button.cyd-btn-reaccion i {
+  margin-right: 4px;
+  color: var(--cyd-azul, #8ea7d4);
+}
+
+.cyd-nota-visto {
+  margin: 4px 0 0;
+  opacity: 0.85;
+}
+
+/* ======================================================================== */
+/*  ILUSIONISTA (v0.23.0): panel de huecos e ilusiones activas              */
+/* ======================================================================== */
+
+.cyd-panel-ilusiones {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-block: 6px;
+  padding: 4px 6px;
+  border-left: 2px solid var(--cyd-oro-linea);
+}
+
+.cyd-ilusiones-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cyd-lista-ilusiones {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 10rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.cyd-ilusion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 2px 6px;
+  font-size: 0.82rem;
+  background: var(--cyd-fondo-hundido);
+  border: 1px solid var(--cyd-borde-suave);
+  border-radius: var(--cyd-radio);
+}
+
+.cyd-ilusion > i {
+  color: var(--cyd-arcano);
+}
+
+.cyd-ilusion-nombre {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cyd-ilusion-tamano {
+  color: var(--cyd-texto-suave);
+}

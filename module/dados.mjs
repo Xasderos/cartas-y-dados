@@ -24,6 +24,7 @@
 
 import { leerAjuste } from "./settings.mjs";
 import { efectosPeligro } from "./peligro.mjs";
+import { aplicarVisibilidadChat, categoriaTirada } from "./chat.mjs";
 
 /**
  * @typedef {Object} ResultadoTiradaSistema
@@ -213,6 +214,7 @@ export async function tirarDadosSistema({
     bono: bonoNum,
     mensajesPendientes: pendiente ? [pendiente.mensajeId] : [],
     sustituciones,
+    parcial: Boolean(parcial),
     html: ""
   };
   resultado.html = htmlDetalleTirada(resultado, {
@@ -256,6 +258,7 @@ async function tiradaResultadoFijo(valor, { n, caras, motivo }) {
     sustituciones: [],
     html: `
       <div class="cyd-tirada-detalle">
+        ${htmlCajaTotal({ total: valor, esNegativo: valor < 0 })}
         <p><i class="fa-solid fa-eye-slash"></i> <strong>${motivo || "Resultado automático"}:</strong> no se lanzan dados (${n}d${caras}) = <strong>${valor}</strong></p>
       </div>`
   };
@@ -343,10 +346,27 @@ function htmlDetalleTirada(t, { n, caras, maximos, minimos, bonoNum, apuntado, s
 
   return `
     <div class="cyd-tirada-detalle">
+      ${parcial ? "" : htmlCajaTotal(t)}
       <p><i class="fa-solid fa-dice-d20"></i> <strong>${t.formula}:</strong> ${partes.join(" ")} = <strong>${t.total}</strong></p>
       ${lineas.join("")}
     </div>
   `;
+}
+
+/**
+ * (v0.23.0) Caja destacada con el resultado total de una tirada, para que sobresalga del resto de
+ * la tarjeta (desglose, cartas usadas, dados de Foundry). Se colorea si es Crítico, Pifia o negativo.
+ * @param {{total: number, esCritico?: boolean, esPifia?: boolean, esNegativo?: boolean}} t
+ * @returns {string}
+ */
+export function htmlCajaTotal({ total, esCritico = false, esPifia = false, esNegativo = false }) {
+  const clase = esNegativo ? "cyd-total-negativo" : esPifia ? "cyd-total-pifia" : esCritico ? "cyd-total-critico" : "";
+  const nota = esNegativo
+    ? '<span class="cyd-total-nota"><i class="fa-solid fa-circle-exclamation"></i> Fallo automático</span>'
+    : esCritico
+      ? '<span class="cyd-total-nota"><i class="fa-solid fa-star"></i> Crítico</span>'
+      : esPifia ? '<span class="cyd-total-nota"><i class="fa-solid fa-skull-crossbones"></i> Pifia</span>' : "";
+  return `<div class="cyd-total-tirada ${clase}"><span class="cyd-total-etiqueta">Total</span><span class="cyd-total-valor">${total}</span>${nota}</div>`;
 }
 
 /**
@@ -362,7 +382,12 @@ function htmlDetalleTirada(t, { n, caras, maximos, minimos, bonoNum, apuntado, s
  */
 export function combinarTiradas(partes, { mitad = false, motivoMitad = "" } = {}) {
   const primera = partes[0].tirada;
-  if (partes.length === 1 && !mitad) return primera;
+  if (partes.length === 1 && !mitad) {
+    // (v0.23.0) Una sola parte lanzada como parcial no tenía caja de total: se añade aquí.
+    return primera.parcial
+      ? { ...primera, parcial: false, html: `${htmlCajaTotal(primera)}${primera.html}` }
+      : primera;
+  }
 
   const suma = partes.reduce((acc, p) => acc + p.tirada.total, 0);
   // Igual que el Agotamiento: un resultado negativo (o 0) no se divide.
@@ -395,8 +420,10 @@ export function combinarTiradas(partes, { mitad = false, motivoMitad = "" } = {}
     formula: partes.map(p => p.tirada.formula).join(" + "),
     mensajesPendientes: partes.flatMap(p => p.tirada.mensajesPendientes ?? []),
     combinada: true,
+    parcial: false,
     html: `
       <div class="cyd-tirada-combinada">
+        ${htmlCajaTotal({ total, esCritico: partes.some(p => p.tirada.esCritico), esPifia: partes.some(p => p.tirada.esPifia), esNegativo })}
         ${bloques}
         <div class="cyd-tirada-detalle">
           <p><i class="fa-solid fa-dice-d20"></i> <strong>Total:</strong> ${desglose}${aplicaMitad ? " ÷ 2" : ""} = <strong>${total}</strong></p>
@@ -440,13 +467,14 @@ async function crearTarjetaPendiente({ speaker, titulo, tiradaBase, resultadosBa
   const info = { titulo, formula, resultadosBase, caras, maximos, minimos, n, umbralCritico, maximos2: 0 };
   // (v0.21.0) `critico2`: segunda repetición de Crítico (Nivel de peligro 8), se activa tras la primera.
   const estado = { critico: maximos > 0 ? true : null, critico2: null, pifia: esPifia ? true : null };
-  const mensaje = await ChatMessage.create({
+  // (v0.23.0) La tarjeta pendiente sigue la visibilidad de las tiradas (ajuste «Tarjetas de chat»).
+  const mensaje = await ChatMessage.create(aplicarVisibilidadChat(categoriaTirada(speaker), {
     speaker,
     content: htmlTarjetaPendiente(info, estado),
     rolls: [tiradaBase],
     sound: CONFIG.sounds.dice,
     flags: { "cartas-y-dados": { pendiente: { ...estado, info } } }
-  });
+  }));
   const registro = { resolutores: {} };
   TIRADAS_PENDIENTES.set(mensaje.id, registro);
 
@@ -573,7 +601,9 @@ const CANAL_SOCKET = "system.cartas-y-dados";
  * (v0.14.1) Si la tirada dejó tarjetas pendientes (modo manual de Crítico/Pifia), la primera se
  * convierte en el mensaje final (misma tarjeta) y las demás se borran.
  */
-export async function publicarTirada(tirada, { speaker, flavor, htmlMaster = "", repeticion = null }) {
+export async function publicarTirada(tirada, {
+  speaker, flavor, htmlMaster = "", repeticion = null, categoria = null, flags = null, flagsMaster = null
+}) {
   const datosMensaje = {
     speaker,
     flavor,
@@ -581,7 +611,11 @@ export async function publicarTirada(tirada, { speaker, flavor, htmlMaster = "",
     rolls: tirada.rolls,
     sound: CONFIG.sounds.dice
   };
-  if (repeticion) datosMensaje.flags = { "cartas-y-dados": { repeticion } };
+  // (v0.23.0) `flags` extra del mensaje público (p. ej. `ataque` para las reacciones del objetivo).
+  const flagsSistema = { ...(flags ?? {}), ...(repeticion ? { repeticion } : {}), tirada: true };
+  datosMensaje.flags = { "cartas-y-dados": flagsSistema };
+  // (v0.23.0) Visibilidad configurable de las tiradas (público o solo Master).
+  aplicarVisibilidadChat(categoria ?? categoriaTirada(speaker), datosMensaje);
 
   const [idTarjeta, ...idsSobrantes] = tirada.mensajesPendientes ?? [];
   const tarjeta = idTarjeta ? game.messages.get(idTarjeta) : null;
@@ -596,7 +630,13 @@ export async function publicarTirada(tirada, { speaker, flavor, htmlMaster = "",
   const sobrantes = idsSobrantes.filter(id => game.messages.has(id));
   if (sobrantes.length) await ChatMessage.deleteDocuments(sobrantes);
 
-  if (htmlMaster) await enviarMensajeSoloMaster({ speaker, content: htmlMaster });
+  // (v0.23.0) `__CYD_MENSAJE__` en el HTML del Master enlaza con el mensaje público (reacciones al ataque).
+  if (htmlMaster) {
+    const idPublico = mensaje?.id ?? "";
+    const extra = flagsMaster ? foundry.utils.deepClone(flagsMaster) : null;
+    if (extra?.ataque) extra.ataque.mensajeId = idPublico;
+    await enviarMensajeSoloMaster({ speaker, content: htmlMaster.replaceAll("__CYD_MENSAJE__", idPublico), flags: extra });
+  }
   return mensaje;
 }
 
@@ -624,12 +664,12 @@ export async function enviarMensajeSoloMaster(datos) {
  * @param {{speaker: Object, content: string}} datos
  * @returns {Promise<ChatMessage>}
  */
-async function crearMensajeSoloMaster({ speaker, content }) {
+async function crearMensajeSoloMaster({ speaker, content, flags = null }) {
   return ChatMessage.create({
     speaker,
     content,
     whisper: game.users.filter(u => u.isGM).map(u => u.id),
-    flags: { "cartas-y-dados": { soloMaster: true } }
+    flags: { "cartas-y-dados": { ...(flags ?? {}), soloMaster: true } }
   });
 }
 

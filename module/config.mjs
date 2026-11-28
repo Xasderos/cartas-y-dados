@@ -1603,3 +1603,15 @@ export function nombreCaracteristica(clave) {
   const etiqueta = SISTEMA_CONFIG.caracteristicas[clave];
   return etiqueta ? game.i18n.localize(etiqueta) : String(clave ?? "");
 }
+
+
+/**
+ * (v0.23.0) Ilusionista: nombre del tamaño de una ilusión según los huecos que ocupa
+ * (1 pequeña, 2 mediana, 3 grande, 4 enorme; más huecos, «colosal»).
+ * @param {number} huecos
+ * @returns {string}
+ */
+export function nombreTamanoIlusion(huecos) {
+  const n = Math.max(1, Math.floor(Number(huecos) || 1));
+  return ["Pequeña", "Mediana", "Grande", "Enorme"][n - 1] ?? `Colosal (${n})`;
+}

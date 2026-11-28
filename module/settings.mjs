@@ -177,6 +177,28 @@ export function registrarAjustesDelSistema(onUpdateCallback = () => {}) {
     default: "automatico"
   });
 
+  // 10b. (v0.23.0) Acciones por turno en combate (seguimiento en el panel de Turno de las fichas).
+  game.settings.register(SYSTEM_ID, "accionesPorTurno", {
+    name: "Acciones por turno",
+    hint: "Acciones que cada criatura puede realizar en su turno de combate (además de su reacción y su movimiento). Las acciones adicionales y las habilidades que no gastan acción no cuentan. Superarlas pide confirmar una excepción.",
+    scope: "world",
+    config: true,
+    type: Number,
+    range: { min: 1, max: 5, step: 1 },
+    default: 1,
+    onChange: onUpdateCallback
+  });
+
+  // 10c. (v0.23.0) Aviso al superar el movimiento del turno en combate.
+  game.settings.register(SYSTEM_ID, "avisoMovimiento", {
+    name: "Avisar al superar el movimiento",
+    hint: "En combate, al mover el Token de una criatura más metros de los que le permite su Movimiento en el turno, se avisa a quien lo mueve (el movimiento no se bloquea).",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true
+  });
+
   // 11. Valores de los botones de dificultad rápida del Panel del Master (7 botones).
   //     Oculto en la configuración: se edita con clic derecho sobre cada botón del panel.
   game.settings.register(SYSTEM_ID, "presetsDificultad", {

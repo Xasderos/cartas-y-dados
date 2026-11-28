@@ -12,7 +12,7 @@ import {
 
 /** Etiquetas del origen de una Habilidad (`system.origenHabilidad`, v0.15.1). */
 const ORIGENES_HABILIDAD = {
-  general: "General", raza: "Raza", origen: "Origen", clase: "Clase", criatura: "Criatura"
+  general: "General", raza: "Raza", origen: "Constelación", clase: "Clase", criatura: "Criatura"
 };
 
 /**

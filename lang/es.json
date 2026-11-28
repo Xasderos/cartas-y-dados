@@ -6,7 +6,7 @@
     },
     "Item": {
       "raza": "Raza",
-      "origen": "Origen",
+      "origen": "Constelación",
       "clase": "Clase",
       "objeto": "Objeto / Equipo",
       "habilidad": "Habilidad / Rasgo"

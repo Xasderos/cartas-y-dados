@@ -6,7 +6,7 @@
     },
     "Item": {
       "raza": "Race",
-      "origen": "Origin",
+      "origen": "Constellation",
       "clase": "Class",
       "objeto": "Item / Equipment",
       "habilidad": "Skill / Trait"

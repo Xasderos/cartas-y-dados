@@ -1,0 +1,28 @@
+{{!--
+  (v0.23.0) Submenú «Tarjetas de chat»: visibilidad de cada categoría de tarjeta del sistema.
+--}}
+<div class="cyd-config-chat-contenedor">
+  <p class="cyd-config-chat-intro">
+    <i class="fa-solid fa-circle-info"></i>
+    Elige qué tarjetas del sistema ve toda la mesa. «Solo Master» las susurra al Master (quien las genera también las ve). Las tarjetas con botones nunca se descartan: con «No enviar» pasan a «Solo Master». La Defensa y el daño de los ataques siempre son solo del Master.
+  </p>
+  <div class="cyd-config-chat-lista">
+    {{#each categorias as |cat|}}
+      <div class="cyd-config-chat-fila">
+        <div class="cyd-config-chat-texto">
+          <strong><i class="fa-solid {{cat.icono}}"></i> {{cat.nombre}}</strong>
+          <small>{{cat.texto}}</small>
+        </div>
+        <select name="modo.{{cat.clave}}" aria-label="{{cat.nombre}}">
+          {{#each cat.modos as |m|}}
+            <option value="{{m.valor}}" {{#if m.seleccionado}}selected{{/if}}>{{m.etiqueta}}</option>
+          {{/each}}
+        </select>
+      </div>
+    {{/each}}
+  </div>
+  <footer class="cyd-config-chat-pie">
+    <button type="button" data-action="restablecer"><i class="fa-solid fa-rotate-left"></i> Todo público</button>
+    <button type="submit"><i class="fa-solid fa-floppy-disk"></i> Guardar</button>
+  </footer>
+</div>

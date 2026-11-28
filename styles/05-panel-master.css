@@ -329,3 +329,77 @@
 .cyd-gm-peligro-efecto i {
   color: var(--cyd-peligro);
 }
+
+/* ======================================================================== */
+/*  TARJETAS DE CHAT (v0.23.0): submenú de ajustes                          */
+/* ======================================================================== */
+
+.cyd-config-chat .window-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.cyd-config-chat-contenedor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  height: 100%;
+}
+
+.cyd-config-chat-intro {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--cyd-texto-suave);
+}
+
+.cyd-config-chat-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.cyd-config-chat-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 6px 8px;
+  background: var(--cyd-tinte);
+  border: 1px solid var(--cyd-borde-suave);
+  border-radius: var(--cyd-radio);
+}
+
+.cyd-config-chat-texto {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.cyd-config-chat-texto i {
+  color: var(--cyd-azul);
+}
+
+.cyd-config-chat-texto small {
+  color: var(--cyd-texto-tenue);
+}
+
+.cartas-y-dados .window-content .cyd-config-chat-fila select {
+  flex: 0 1 13rem;
+  min-width: 0;
+}
+
+.cyd-config-chat-pie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cartas-y-dados .window-content .cyd-config-chat-pie button {
+  flex: 1 1 10rem;
+}

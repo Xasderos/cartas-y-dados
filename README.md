@@ -4,7 +4,7 @@
 
 A custom RPG system for **Foundry VTT v14** (`14.369+`) that combines personal card decks with dice rolls. No external modules required.
 
-**Current version:** 0.22.2 (beta)
+**Current version:** 0.23.0 (beta)
 
 ## Installation
 
@@ -35,7 +35,7 @@ Updates show up in **Game Systems** → **Check for Updates**, like any other sy
 ## Getting started
 
 ### 1. World settings (GM)
-Open **Game Settings → Configure Settings → Cartas y Dados** to set the defaults for new characters (base health, defense, hand size, starting characteristic value, size, base movement) and whether critical and fumble dice roll **automatically** or **manually** (buttons on the chat card).
+Open **Game Settings → Configure Settings → Cartas y Dados** to set the defaults for new characters (base health, defense, hand size, starting characteristic value, size, base movement), the actions per turn, whether critical and fumble dice roll **automatically** or **manually** (buttons on the chat card), and, with **"Configurar tarjetas de chat"** (chat cards), which kinds of chat cards are public, GM-only or not sent at all.
 
 ### 2. Create a character (player or GM)
 1. Create an Actor of type **Personaje** (player character) and open its sheet.
@@ -48,7 +48,7 @@ Create an Actor of type **PNJ**. NPCs roll directly from their sidebar (each Cha
 ## Playing a session
 
 ### The character sheet
-- **Left column:** Health, Defense, Hand Size, the four Characteristics and Movement. Hover any value to see how it is calculated.
+- **Left column:** Health, Defense, Hand Size, the four Characteristics and Movement. Hover any value to see how it is calculated. Below them, the **Turn** panel shows the actions, reaction and metres of movement used this turn, with the turn buttons.
 - **Tabs:** **Principal** (main: piles, hand, trinkets, skills, exhaustion), **Equipo** (equipment) and **Raza** (race traits).
 - Click the portrait to view it full size; the small buttons below it edit the image and the token.
 
@@ -60,6 +60,8 @@ Create an Actor of type **PNJ**. NPCs roll directly from their sidebar (each Cha
    - **Potenciar** (empower): burn another Mysticism card and add its roll.
    - **Reacción** (reaction): one per round, until your next turn.
 4. **Targeting:** target a token (`T`) before attacking. The roll is compared to the target's Defense; only the GM sees the Defense and damage and applies it from the chat card. Other actions roll against the GM's **Difficulty**.
+   - **Reactions:** when an attack hits, its chat card lets the target defend (choosing a Physical card, or warning that it has none) and allies react (Shield, illusions). Each reaction's result is subtracted from the damage before the GM applies it.
+   - **Actions per turn:** each creature has 1 action (world setting) plus its reaction and movement; going over asks for confirmation. Token movement in combat is measured automatically.
 5. Used cards go to the Discard; Mysticism cards (and some others) are **burned** instead.
 6. When combat ends, press **"Fin de Combate"** (end of combat): hand, discard and in-play cards return to the deck.
 
@@ -67,7 +69,7 @@ Create an Actor of type **PNJ**. NPCs roll directly from their sidebar (each Cha
 Press **"Acción fuera de combate"** (out-of-combat action) to start a "mini turn": you draw twice your hand size and can draw more hands if needed (each one takes one more turn). **"Reacción fuera de combate"** (out-of-combat reaction) draws only once. Finish with the button shown on the sheet, and choose what to do with the leftover cards.
 
 ### Resting
-Press **"Descansar"** (rest): every pile, including burned cards, returns to the deck. Choose a **comfortable rest** to also recover 1 point of Exhaustion (max. once per day).
+Press **"Descansar"** (rest): every pile, including burned cards, returns to the deck and health is fully restored. Choose a **comfortable rest** to also recover 1 point of Exhaustion (max. once per day).
 
 ### Levelling up
 When a level-up is available, an arrow button appears on the class slot of the sheet. It opens a dialog to pick the new skill, card pack or specialization for that level; it asks for confirmation because it cannot be undone. The class item shows its full progression table.

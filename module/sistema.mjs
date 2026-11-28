@@ -27,6 +27,10 @@ import { activarBotonesTiradaPendiente, registrarSocketDados } from "./dados.mjs
 import { efectosPeligro, registrarSocketPeligro } from "./peligro.mjs";
 import { leerTamanoBase, registrarAjustesDelSistema } from "./settings.mjs";
 import { limpiarNombreCarta, nombreVisibleCarta, tieneRasgoRacial } from "./config.mjs";
+import { registrarAjustesChat } from "./chat.mjs";
+import { ConfigTarjetasChatApp } from "./applications/config-chat.mjs";
+import { activarReaccionesAtaque, activarResumenDanoMaster, registrarHooksReacciones } from "./reacciones.mjs";
+import { registrarSeguimientoMovimiento } from "./turno.mjs";
 
 const { DocumentSheetConfig } = foundry.applications.apps;
 
@@ -53,6 +57,16 @@ Hooks.once("init", () => {
     }
     if (PanelMasterApp.instancia?.rendered) PanelMasterApp.instancia.render();
   });
+
+  // (v0.23.0) Tarjetas de chat: visibilidad por categoría (submenú de ajustes).
+  registrarAjustesChat(ConfigTarjetasChatApp);
+  // (v0.23.0) Panel de Turno compartido por las fichas de PJ y PNJ (parcial `cyd-panel-turno`).
+  foundry.applications.handlebars.loadTemplates({
+    "cyd-panel-turno": "systems/cartas-y-dados/templates/actor/panel-turno.hbs"
+  });
+  // (v0.23.0) Movimiento en combate y reacciones enlazadas a los ataques.
+  registrarSeguimientoMovimiento();
+  registrarHooksReacciones();
 
   CONFIG.Actor.documentClass = SistemaActor;
   CONFIG.Combat.documentClass = SistemaCombat;
@@ -378,6 +392,10 @@ Hooks.on("deleteActor", async (actor) => {
 /* -------------------------------------------------------------------------- */
 
 Hooks.on("renderChatMessageHTML", (message, html) => {
+  // (v0.23.0) Tiradas del sistema: la caja del total destaca sobre los dados de Foundry.
+  if (message.getFlag("cartas-y-dados", "tirada")) html.classList.add("cyd-mensaje-tirada");
+  activarReaccionesAtaque(message, html); // (v0.23.0) Reacciones del objetivo en la tarjeta de ataque
+  activarResumenDanoMaster(message, html); // (v0.23.0) Daño final tras las reacciones (solo Master)
   activarBotonesTiradaPendiente(message, html);
   anadirBotonEsperaUnMomento(message, html);
   activarBotonCuracion(html);
@@ -421,6 +439,8 @@ Hooks.on("renderChatMessageHTML", (message, html) => {
       btnDano.disabled = false;
       return;
     }
+    // (v0.23.0) Ataque con reacciones: queda marcado como aplicado (el botón no se vuelve a ofrecer).
+    if (message.getFlag("cartas-y-dados", "ataque")) await message.setFlag("cartas-y-dados", "danoAplicado", resultado.aplicado);
     btnDano.innerHTML = resultado.mitigado > 0
       ? `<i class="fa-solid fa-check"></i> ${resultado.aplicado} de Daño Aplicado · ${resultado.mitigado} mitigado (Salud: ${resultado.salud})`
       : `<i class="fa-solid fa-check"></i> ${resultado.aplicado} de Daño Aplicado (Salud: ${resultado.salud})`;

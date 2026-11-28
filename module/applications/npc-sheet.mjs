@@ -49,6 +49,7 @@ export class HojaPnjActor extends VentanaDinamicaMixin(RetratoFichaMixin(Handleb
       otraManoMiniTurno: HojaPnjActor.#onOtraManoMiniTurno,
       terminarMiniTurno: HojaPnjActor.#onTerminarMiniTurno,
       restablecerReaccion: HojaPnjActor.#onRestablecerReaccion,
+      restablecerTurno: HojaPnjActor.#onRestablecerTurno, // (v0.23.0)
       descartarCarta: HojaPnjActor.#onDescartarCarta,
       quemarCarta: HojaPnjActor.#onQuemarCarta,
       finCombate: HojaPnjActor.#onFinCombate,
@@ -118,6 +119,8 @@ export class HojaPnjActor extends VentanaDinamicaMixin(RetratoFichaMixin(Handleb
       actor,
       system,
       estadoAcciones: actor.contextoAcciones(),
+      // (v0.23.0) Panel de Turno de la barra lateral (parcial `cyd-panel-turno`).
+      turnoPanel: { conPilas: tieneMazoJefe, conTrinkets: false, conDescanso: true, etiquetaRobar: "Robar Turno" },
       esPropietario: actor.isOwner,
       agotamiento: contextoAgotamiento(system.cansancio?.value, system.agotamiento),
       barraSalud: contextoBarraSalud(system.salud?.value, system.salud?.maxTotal),
@@ -284,7 +287,17 @@ export class HojaPnjActor extends VentanaDinamicaMixin(RetratoFichaMixin(Handleb
 
   /** Vuelve a dejar disponible la reacción (control manual para excepciones). */
   static async #onRestablecerReaccion() {
-    await this.document.restablecerReaccion();
+    await this.document.restablecerReaccion({ soloReaccion: true });
+    this.render();
+  }
+
+  /**
+   * (v0.23.0) Reinicia a mano (excepción) las acciones o el movimiento usados en el turno de combate.
+   * @param {PointerEvent} _event
+   * @param {HTMLElement} target - `data-parte`: "acciones" o "movimiento".
+   */
+  static async #onRestablecerTurno(_event, target) {
+    await this.document.restablecerTurno(target.dataset.parte === "movimiento" ? "movimiento" : "acciones");
     this.render();
   }
 

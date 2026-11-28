@@ -1,5 +1,5 @@
 {{!--
-  Plantilla de la Hoja de Personaje ApplicationV2 con Raza, Origen, Clase, Cartas (pestaña Principal), Equipo y Raza (pestañas propias).
+  Plantilla de la Hoja de Personaje ApplicationV2 con Raza, Constelación (antes Origen; provisional, v0.23.0), Clase, Cartas (pestaña Principal), Equipo y Raza (pestañas propias).
   Iconografía (v0.9.0): solo iconos Font Awesome y símbolos tipográficos, sin emojis.
   Características: FISC fa-hand-fist · CONS fa-eye · SOC fa-masks-theater · MIST fa-moon.
 --}}
@@ -24,7 +24,7 @@
         <input type="text" name="name" value="{{actor.name}}" class="cyd-nombre-actor" placeholder="Nombre del Personaje" />
       </div>
 
-      {{!-- Ranuras de Trasfondo: Raza, Origen y Clase --}}
+      {{!-- Ranuras de Trasfondo: Raza, Constelación (Item `origen`, provisional) y Clase --}}
       <div class="cyd-trasfondo-barra">
         <div class="cyd-slot-trasfondo" data-tooltip="{{#if itemRaza}}Rasgo: {{itemRaza.system.rasgoRacial}}<br>{{itemRaza.system.descripcion}}{{else}}Define la Raza del personaje{{/if}}">
           <span class="cyd-slot-etiqueta"><i class="fa-solid fa-dna"></i> Raza</span>
@@ -36,11 +36,11 @@
           {{/if}}
         </div>
 
-        <div class="cyd-slot-trasfondo" data-tooltip="{{#if itemOrigen}}Beneficio: {{itemOrigen.system.beneficioTrasfondo}}<br>{{itemOrigen.system.descripcion}}{{else}}Define el Origen del personaje{{/if}}">
-          <span class="cyd-slot-etiqueta"><i class="fa-solid fa-compass"></i> Origen</span>
+        <div class="cyd-slot-trasfondo" data-tooltip="{{#if itemOrigen}}Beneficio: {{itemOrigen.system.beneficioTrasfondo}}<br>{{itemOrigen.system.descripcion}}{{else}}Constelación del personaje (provisional: sus reglas llegarán en una versión futura){{/if}}">
+          <span class="cyd-slot-etiqueta"><i class="fa-solid fa-star"></i> Constelación</span>
           {{#if itemOrigen}}
             <strong data-action="editarItem" data-item-id="{{itemOrigen.id}}" class="cyd-link-item">{{itemOrigen.name}}</strong>
-            <button type="button" class="cyd-btn-mini cyd-btn-icono cyd-peligro" data-action="eliminarItem" data-item-id="{{itemOrigen.id}}" data-tooltip="Quitar Origen"><i class="fa-solid fa-xmark"></i></button>
+            <button type="button" class="cyd-btn-mini cyd-btn-icono cyd-peligro" data-action="eliminarItem" data-item-id="{{itemOrigen.id}}" data-tooltip="Quitar Constelación"><i class="fa-solid fa-xmark"></i></button>
           {{else}}
             <button type="button" class="cyd-btn-mini" data-action="crearItem" data-tipo="origen"><i class="fa-solid fa-plus"></i> Elegir</button>
           {{/if}}
@@ -101,7 +101,7 @@
           </div>
         </div>
 
-        <div class="cyd-recurso-caja{{#if system.agotamiento.efectos.manoMitad}} cyd-afectado-agotamiento{{/if}}{{#if system.manoMitadPorSangreFria}} cyd-afectado-agotamiento{{/if}}" data-tooltip="Mano Máx. · Base: {{system.manoConfig.base}} | Nivel Clase: +{{system.manoConfig.bonificadorClase}} | Raza/Origen/Equipo: +{{system.manoConfig.bonificadorObjetos}}{{#if system.manoRitualMente}} | Ritual de mente: Mano Máx. = Cartas Quemadas ({{system.limiteManoSinAgotamiento}}){{/if}}{{#if system.agotamiento.efectos.manoMitad}} | Agotamiento: {{system.limiteManoSinAgotamiento}} ÷ 2{{/if}}{{#if system.manoMitadPorSangreFria}} | Sangre fría: ÷ 2{{/if}}">
+        <div class="cyd-recurso-caja{{#if system.agotamiento.efectos.manoMitad}} cyd-afectado-agotamiento{{/if}}{{#if system.manoMitadPorSangreFria}} cyd-afectado-agotamiento{{/if}}" data-tooltip="Mano Máx. · Base: {{system.manoConfig.base}} | Nivel Clase: +{{system.manoConfig.bonificadorClase}} | Raza/Constelación/Equipo: +{{system.manoConfig.bonificadorObjetos}}{{#if system.manoRitualMente}} | Ritual de mente: Mano Máx. = Cartas Quemadas ({{system.limiteManoSinAgotamiento}}){{/if}}{{#if system.agotamiento.efectos.manoMitad}} | Agotamiento: {{system.limiteManoSinAgotamiento}} ÷ 2{{/if}}{{#if system.manoMitadPorSangreFria}} | Sangre fría: ÷ 2{{/if}}">
           <span class="cyd-recurso-titulo"><i class="fa-solid fa-hand"></i> Mano</span>
           <div class="cyd-recurso-inputs">
             <span class="cyd-valor-grande">{{#if contadoresPilas}}{{contadoresPilas.manoActual}}{{else}}0{{/if}}</span>
@@ -116,7 +116,7 @@
         <h3><i class="fa-solid fa-star-of-life"></i> Características</h3>
       </div>
       <div class="cyd-rejilla-sidebar cyd-rejilla-caracteristicas">
-        <div class="cyd-atributo-tarjeta" data-tooltip="Físico · Base: {{system.caracteristicas.fisico}} | Bono Raza/Origen/Equipo: {{system.bonificadoresCaracteristicas.fisico}} | Dados: {{system.caracteristicasTotales.fisico}}">
+        <div class="cyd-atributo-tarjeta" data-tooltip="Físico · Base: {{system.caracteristicas.fisico}} | Bono Raza/Constelación/Equipo: {{system.bonificadoresCaracteristicas.fisico}} | Dados: {{system.caracteristicasTotales.fisico}}">
           <div class="cyd-atributo-cabecera">
             <span class="cyd-atributo-sello"><i class="fa-solid fa-hand-fist"></i></span>
             <span class="cyd-atributo-nombre">FISC</span>
@@ -127,7 +127,7 @@
           </div>
         </div>
 
-        <div class="cyd-atributo-tarjeta" data-tooltip="Consciencia · Base: {{system.caracteristicas.consciencia}} | Bono Raza/Origen/Equipo: {{system.bonificadoresCaracteristicas.consciencia}} | Dados: {{system.caracteristicasTotales.consciencia}}">
+        <div class="cyd-atributo-tarjeta" data-tooltip="Consciencia · Base: {{system.caracteristicas.consciencia}} | Bono Raza/Constelación/Equipo: {{system.bonificadoresCaracteristicas.consciencia}} | Dados: {{system.caracteristicasTotales.consciencia}}">
           <div class="cyd-atributo-cabecera">
             <span class="cyd-atributo-sello"><i class="fa-solid fa-eye"></i></span>
             <span class="cyd-atributo-nombre">CONS</span>
@@ -138,7 +138,7 @@
           </div>
         </div>
 
-        <div class="cyd-atributo-tarjeta" data-tooltip="Social · Base: {{system.caracteristicas.social}} | Bono Raza/Origen/Equipo: {{system.bonificadoresCaracteristicas.social}} | Dados: {{system.caracteristicasTotales.social}}">
+        <div class="cyd-atributo-tarjeta" data-tooltip="Social · Base: {{system.caracteristicas.social}} | Bono Raza/Constelación/Equipo: {{system.bonificadoresCaracteristicas.social}} | Dados: {{system.caracteristicasTotales.social}}">
           <div class="cyd-atributo-cabecera">
             <span class="cyd-atributo-sello"><i class="fa-solid fa-masks-theater"></i></span>
             <span class="cyd-atributo-nombre">SOC</span>
@@ -149,7 +149,7 @@
           </div>
         </div>
 
-        <div class="cyd-atributo-tarjeta" data-tooltip="Misticismo · Base: {{system.caracteristicas.misticismo}} | Bono Raza/Origen/Equipo: {{system.bonificadoresCaracteristicas.misticismo}} | Dados: {{system.caracteristicasTotales.misticismo}}">
+        <div class="cyd-atributo-tarjeta" data-tooltip="Misticismo · Base: {{system.caracteristicas.misticismo}} | Bono Raza/Constelación/Equipo: {{system.bonificadoresCaracteristicas.misticismo}} | Dados: {{system.caracteristicasTotales.misticismo}}">
           <div class="cyd-atributo-cabecera">
             <span class="cyd-atributo-sello"><i class="fa-solid fa-moon"></i></span>
             <span class="cyd-atributo-nombre">MIST</span>
@@ -182,6 +182,9 @@
           </select>
         </div>
       </div>
+
+      {{!-- (v0.23.0) Panel de Turno: acciones, reacción, movimiento y controles de turno --}}
+      {{#if pilasInicializadas}}{{> cyd-panel-turno}}{{/if}}
     </aside>
 
     {{!-- COLUMNA DERECHA: AGOTAMIENTO, RASGOS A MANO, PILAS, CARTAS, EQUIPO ================= --}}
@@ -318,31 +321,8 @@
           {{/if}}
         </div>
 
+        {{!-- (v0.23.0) Controles de turno y estado de acciones: panel «Turno» de la barra lateral --}}
         {{#if esPropietario}}
-          <div class="cyd-acciones-turno">
-            <button type="button" data-action="robarTurno"><i class="fa-solid fa-clone"></i> Inicio de Turno</button>
-            <button type="button" data-action="robarTrinket"><i class="fa-solid fa-gem"></i> Robar Trinket</button>
-            <button type="button" data-action="finCombate"><i class="fa-solid fa-rotate"></i> Fin de Combate</button>
-            <button type="button" data-action="descansar"><i class="fa-solid fa-campground"></i> Descansar</button>
-          </div>
-          {{!-- (v0.14.0) Estado de acción: combate, reacción y acción fuera de combate (mini turno) --}}
-          <div class="cyd-estado-acciones">
-            <span class="cyd-chip-estado{{#if estadoAcciones.enCombate}} cyd-activo{{/if}}" data-tooltip="{{#if estadoAcciones.enCombate}}En combate: usa las cartas de tu mano; robas al inicio de tu turno{{else}}Fuera de combate: roba el doble de tu Mano Máx. para cada acción{{/if}}">
-              <i class="fa-solid {{#if estadoAcciones.enCombate}}fa-khanda{{else}}fa-person-walking{{/if}}"></i> {{#if estadoAcciones.enCombate}}En combate{{else}}Fuera de combate{{/if}}
-            </span>
-            {{#if estadoAcciones.sinReacciones}}
-              <span class="cyd-chip-estado cyd-bloqueado" data-tooltip="Agotamiento 4+: no puede realizar reacciones (solo como excepción)"><i class="fa-solid fa-ban"></i> Sin reacciones</span>
-            {{else if estadoAcciones.reaccionUsada}}
-              <span class="cyd-chip-estado cyd-bloqueado" data-action="restablecerReaccion" data-tooltip="Reacción usada: se recupera al inicio de tu turno. Clic para recuperarla ahora (excepción)"><i class="fa-solid fa-bolt"></i> Reacción usada</span>
-            {{else}}
-              <span class="cyd-chip-estado" data-tooltip="Puedes realizar una reacción hasta que vuelva a ser tu turno"><i class="fa-solid fa-bolt"></i> Reacción disponible</span>
-            {{/if}}
-            {{#if estadoAcciones.miniTurno}}
-              <span class="cyd-chip-estado cyd-activo" data-tooltip="Cada mano robada (tantas cartas como tu Mano Máx.) equivale a un turno de tiempo">
-                <i class="fa-solid fa-stopwatch"></i> {{#if estadoAcciones.miniTurno.esReaccion}}Reacción{{else}}Acción{{/if}} fuera de combate · {{estadoAcciones.miniTurno.manos}} manos
-              </span>
-            {{/if}}
-          </div>
           {{!-- (v0.16.0) Alta Scentia: Visión del futuro, Artilugio de primera y Tiempo embotellado --}}
           {{#if altaScentia}}
           <div class="cyd-estado-acciones cyd-alta-scentia">
@@ -371,29 +351,66 @@
             {{/if}}
           </div>
           {{/if}}
-          {{!-- (v0.19.0) Alta Scentia · Ilusionista: huecos de ilusión, Pesadillas y Visto y No visto --}}
+          {{!-- (v0.19.0) Alta Scentia · Ilusionista. (v0.23.0) Panel propio: huecos, ilusiones activas
+               (nombre, tamaño, huecos), Pesadillas, Paso en falso, Caleidoscopio y Visto y No visto. --}}
           {{#if ilusionista}}
-          <div class="cyd-estado-acciones cyd-ilusionista">
-            {{#if ilusionista.huecos}}
-              <span class="cyd-chip-estado{{#if ilusionista.huecos.libres}} cyd-activo{{else}} cyd-bloqueado{{/if}}" data-tooltip="Huecos de ilusión (tantos como tu nivel): 1 hueco = una ilusión pequeña; 2 = una mediana o dos pequeñas... Hasta a 10 m de ti; no pueden atacar. Se recuperan al descansar">
-                <i class="fa-solid fa-wand-sparkles"></i> Huecos de ilusión <strong>{{ilusionista.huecos.libres}}/{{ilusionista.huecos.max}}</strong>
-              </span>
-              <button type="button" class="cyd-btn-icono" data-action="cambiarHuecoIlusion" data-delta="1" data-tooltip="Gastar 1 hueco de ilusión"><i class="fa-solid fa-minus"></i></button>
-              <button type="button" class="cyd-btn-icono" data-action="cambiarHuecoIlusion" data-delta="-1" data-tooltip="Recuperar 1 hueco de ilusión (excepción)"><i class="fa-solid fa-plus"></i></button>
-            {{/if}}
-            {{#if ilusionista.pesadillas}}
-              <span class="cyd-chip-estado cyd-activo" data-tooltip="Pesadillas: cada una hace 1 de daño psíquico que ignora la Defensa al abalanzarse. Desaparecen al terminar tu turno salvo que sacrifiques 1 hueco de ilusión">
-                <i class="fa-solid fa-ghost"></i> Pesadillas · {{ilusionista.pesadillas.cantidad}}{{#if ilusionista.pesadillas.mantener}} · mantenidas{{/if}}
-              </span>
-              <button type="button" class="cyd-btn-mini" data-action="abalanzarPesadillas" data-tooltip="Marca con T uno o varios objetivos y reparte las pesadillas entre ellos (el Master aplica el daño)"><i class="fa-solid fa-crosshairs"></i> Abalanzar</button>
-              {{#unless ilusionista.pesadillas.mantener}}<button type="button" class="cyd-btn-mini" data-action="mantenerPesadillas" data-tooltip="Sacrifica 1 hueco de ilusión para que no desaparezcan al terminar este turno"><i class="fa-solid fa-hourglass-half"></i> Mantener</button>{{/unless}}
-              <button type="button" class="cyd-btn-icono cyd-peligro" data-action="retirarEstadoMistico" data-estado="pesadillas" data-tooltip="Disipar las pesadillas"><i class="fa-solid fa-xmark"></i></button>
+          <div class="cyd-panel-ilusiones">
+            <div class="cyd-ilusiones-cabecera">
+              {{#if ilusionista.huecos}}
+                <span class="cyd-chip-estado{{#if ilusionista.huecos.libres}} cyd-activo{{else}} cyd-bloqueado{{/if}}" data-tooltip="{{ilusionista.usosTooltip}}" data-tooltip-class="cyd-tooltip">
+                  <i class="fa-solid fa-wand-sparkles"></i> Huecos libres <strong>{{ilusionista.huecos.libres}}/{{ilusionista.huecos.max}}</strong> · usados {{ilusionista.huecos.usados}}
+                </span>
+                <button type="button" class="cyd-btn-mini" data-action="crearIlusion" data-tooltip="Crea una ilusión: 1 hueco = pequeña, 2 = mediana, 3 = grande, 4 = enorme. Hasta a 10 m de ti; no pueden atacar"><i class="fa-solid fa-plus"></i> Ilusión</button>
+                <button type="button" class="cyd-btn-icono" data-action="cambiarHuecoIlusion" data-delta="1" data-tooltip="Gastar 1 hueco de ilusión (otro uso)"><i class="fa-solid fa-minus"></i></button>
+                <button type="button" class="cyd-btn-icono" data-action="cambiarHuecoIlusion" data-delta="-1" data-tooltip="Recuperar 1 hueco de ilusión (excepción)"><i class="fa-solid fa-plus"></i></button>
+              {{/if}}
+            </div>
+            {{#if ilusionista.hayActivas}}
+              <ul class="cyd-lista-ilusiones">
+                {{#each ilusionista.ilusiones as |ilu|}}
+                  <li class="cyd-ilusion" {{#if ilu.notas}}data-tooltip="{{ilu.notas}}"{{/if}}>
+                    <i class="fa-solid fa-wand-sparkles"></i>
+                    <strong class="cyd-ilusion-nombre">{{ilu.nombre}}</strong>
+                    <span class="cyd-ilusion-tamano">{{ilu.tamano}} · {{ilu.huecos}} hueco(s)</span>
+                    <button type="button" class="cyd-btn-icono cyd-peligro" data-action="disiparIlusion" data-ilusion-id="{{ilu.id}}" data-tooltip="Disipar la ilusión (los huecos se recuperan al descansar)"><i class="fa-solid fa-xmark"></i></button>
+                  </li>
+                {{/each}}
+                {{#if ilusionista.pesadillas}}
+                  <li class="cyd-ilusion" data-tooltip="Pesadillas: cada una hace 1 de daño psíquico que ignora la Defensa al abalanzarse. Desaparecen al terminar tu turno salvo que sacrifiques 1 hueco de ilusión">
+                    <i class="fa-solid fa-ghost"></i>
+                    <strong class="cyd-ilusion-nombre">Pesadillas</strong>
+                    <span class="cyd-ilusion-tamano">{{ilusionista.pesadillas.cantidad}} pesadilla(s){{#if ilusionista.pesadillas.mantener}} · mantenidas{{/if}}</span>
+                    <button type="button" class="cyd-btn-mini" data-action="abalanzarPesadillas" data-tooltip="Marca con T uno o varios objetivos y reparte las pesadillas entre ellos (el Master aplica el daño)"><i class="fa-solid fa-crosshairs"></i> Abalanzar</button>
+                    {{#unless ilusionista.pesadillas.mantener}}<button type="button" class="cyd-btn-mini" data-action="mantenerPesadillas" data-tooltip="Sacrifica 1 hueco de ilusión para que no desaparezcan al terminar este turno"><i class="fa-solid fa-hourglass-half"></i> Mantener</button>{{/unless}}
+                    <button type="button" class="cyd-btn-icono cyd-peligro" data-action="retirarEstadoMistico" data-estado="pesadillas" data-tooltip="Disipar las pesadillas"><i class="fa-solid fa-xmark"></i></button>
+                  </li>
+                {{/if}}
+                {{#if ilusionista.pasoEnFalso}}
+                  <li class="cyd-ilusion" data-tooltip="Paso en falso: los enemigos dentro mueven a la mitad y tiran Consciencia con 1 dado menos (lo aplica el Master). En combate pierde un turno al final de cada uno de tus turnos">
+                    <i class="fa-solid fa-shoe-prints"></i>
+                    <strong class="cyd-ilusion-nombre">Paso en falso</strong>
+                    <span class="cyd-ilusion-tamano">{{ilusionista.pasoEnFalso.radio}} m de radio · {{ilusionista.pasoEnFalso.turnos}} turno(s)</span>
+                    <button type="button" class="cyd-btn-icono cyd-peligro" data-action="retirarEstadoMistico" data-estado="pasoEnFalso" data-tooltip="Disipar el Paso en falso"><i class="fa-solid fa-xmark"></i></button>
+                  </li>
+                {{/if}}
+                {{#if ilusionista.caleidoscopio}}
+                  <li class="cyd-ilusion" data-tooltip="Caleidoscopio sobre ti (se gestiona en el panel de Agotamiento y estados)">
+                    <i class="fa-solid fa-clone"></i>
+                    <strong class="cyd-ilusion-nombre">Caleidoscopio</strong>
+                    <span class="cyd-ilusion-tamano">{{ilusionista.caleidoscopio.reflejos}} reflejo(s) · {{ilusionista.caleidoscopio.turnos}} turno(s)</span>
+                  </li>
+                {{/if}}
+              </ul>
+            {{else}}
+              <p class="cyd-texto-vacio">Ninguna ilusión activa.</p>
             {{/if}}
             {{#if ilusionista.cartaVisto}}
-              <span class="cyd-chip-estado{{#if ilusionista.cartaVisto.abalorioEnJuego}} cyd-activo{{else}} cyd-bloqueado{{/if}}" data-tooltip="Carta guardada sobre «Visto y No visto»: tras tu próxima acción, el chat te deja sustituirla por una acción con esta carta (No visto){{#unless ilusionista.cartaVisto.abalorioEnJuego}}. El abalorio no está En Juego{{/unless}}">
-                <i class="fa-solid fa-eye-low-vision"></i> Sobre el abalorio: <strong>{{ilusionista.cartaVisto.nombre}}</strong> · {{ilusionista.cartaVisto.palo}} {{ilusionista.cartaVisto.tipoDado}}
-              </span>
-              <button type="button" class="cyd-btn-icono cyd-peligro" data-action="soltarCartaVisto" data-tooltip="Devolver la carta al Descarte"><i class="fa-solid fa-xmark"></i></button>
+              <div class="cyd-estado-acciones">
+                <span class="cyd-chip-estado{{#if ilusionista.cartaVisto.abalorioEnJuego}} cyd-activo{{else}} cyd-bloqueado{{/if}}" data-tooltip="Carta guardada sobre «Visto y No visto»: tras tu próxima acción, el chat te deja sustituirla por una acción con esta carta (No visto). Después no podrás volver a guardar esta misma carta{{#unless ilusionista.cartaVisto.abalorioEnJuego}}. El abalorio no está En Juego{{/unless}}">
+                  <i class="fa-solid fa-eye-low-vision"></i> Sobre el abalorio: <strong>{{ilusionista.cartaVisto.nombre}}</strong> · {{ilusionista.cartaVisto.palo}} {{ilusionista.cartaVisto.tipoDado}}
+                </span>
+                <button type="button" class="cyd-btn-icono cyd-peligro" data-action="soltarCartaVisto" data-tooltip="Devolver la carta al Descarte"><i class="fa-solid fa-xmark"></i></button>
+              </div>
             {{/if}}
           </div>
           {{/if}}
@@ -424,19 +441,6 @@
             {{/if}}
           </div>
           {{/if}}
-          <div class="cyd-acciones-turno cyd-cols-2">
-            {{#if estadoAcciones.miniTurno}}
-              {{#if estadoAcciones.miniTurno.esReaccion}}
-              <span class="cyd-chip-estado cyd-bloqueado" data-tooltip="Una reacción fuera de combate solo roba una mano: si no tienes la carta adecuada, falla"><i class="fa-solid fa-ban"></i> Sin más robos</span>
-              {{else}}
-              <button type="button" data-action="otraManoMiniTurno" data-tooltip="Roba tantas cartas como tu Mano Máx.: la acción tarda un turno más"><i class="fa-solid fa-clone"></i> Robar otra mano</button>
-              {{/if}}
-              <button type="button" data-action="terminarMiniTurno" data-tooltip="{{#if estadoAcciones.miniTurno.esReaccion}}Termina la reacción; si no has usado ninguna carta, falla{{else}}Termina la acción y decide qué hacer con las cartas que quedan en la mano{{/if}}"><i class="fa-solid fa-hourglass-end"></i> {{#if estadoAcciones.miniTurno.esReaccion}}Terminar reacción{{else}}Terminar acción{{/if}}</button>
-            {{else}}
-              <button type="button" data-action="accionFueraCombate" data-reaccion="false" data-tooltip="Roba {{estadoAcciones.cartasMiniTurno}} cartas (el doble de tu Mano Máx.) y elige con cuál actuar"><i class="fa-solid fa-stopwatch"></i> Acción fuera de combate</button>
-              <button type="button" data-action="accionFueraCombate" data-reaccion="true" data-tooltip="Roba {{estadoAcciones.cartasMiniTurno}} cartas una sola vez, cuando quien inició la acción ya ha elegido su carta. Si no tienes la carta adecuada, la reacción falla"><i class="fa-solid fa-bolt"></i> Reacción fuera de combate</button>
-            {{/if}}
-          </div>
         {{/if}}
 
         <div class="cyd-resumen-pilas">

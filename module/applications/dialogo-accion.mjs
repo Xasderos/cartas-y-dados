@@ -44,9 +44,14 @@ const PALOS_APUNTADO_MIXTO = ["espadas", "bastos"];
  * @param {boolean} [opciones.quemar=false] - Llega desde «Usar y Quemar»: casilla Quemar marcada.
  * @param {number} [opciones.bonoExtra=0] - (v0.22.0) Bono fijo a la tirada de la carta principal.
  * @param {string} [opciones.motivoBono=""] - (v0.22.0) Origen del bono (se muestra en el diálogo y el chat).
+ * @param {string|null} [opciones.accionInicial=null] - (v0.23.0) Acción preseleccionada (`fisc:<accion>` con Espada).
+ * @param {{mensajeId: string, tipo: string}|null} [opciones.reaccionA=null] - (v0.23.0) Reacción a un ataque
+ *   (`module/reacciones.mjs`): se pasa a `jugarCarta` y el resultado se resta al daño.
  * @returns {Promise<boolean>} true si se realizó la acción.
  */
-export async function abrirDialogoAccion(actor, cartaId, { quemar = false, bonoExtra = 0, motivoBono = "" } = {}) {
+export async function abrirDialogoAccion(actor, cartaId, {
+  quemar = false, bonoExtra = 0, motivoBono = "", accionInicial = null, reaccionA = null
+} = {}) {
   const escapar = foundry.utils.escapeHTML;
   const mano = actor.system.pilasDocumentos?.mano;
   const carta = mano?.cards.get(cartaId);
@@ -84,10 +89,14 @@ export async function abrirDialogoAccion(actor, cartaId, { quemar = false, bonoE
 
   // Acción por defecto: la primera del catálogo; si la carta está marcada como ataque y hay
   // una acción de ataque para su característica, esa.
-  const accionPorDefecto = (carta.system.esAtaque && acciones.find(a => a.resolucion === "ataque")?.clave)
+  const accionCatalogo = (carta.system.esAtaque && acciones.find(a => a.resolucion === "ataque")?.clave)
     || acciones[0]?.clave || "libre";
+  // (v0.23.0) Acción preseleccionada (p. ej. «Defensa» al reaccionar a un ataque), si está disponible.
+  const disponibles = [...acciones.map(a => a.clave), ...accionesFisc.map(a => `fisc:${a.clave}`)];
+  const accionSeleccionada = accionInicial && disponibles.includes(accionInicial) ? accionInicial : accionCatalogo;
+  const accionPorDefecto = accionSeleccionada.replace(/^fisc:/, "");
 
-  const opcionAccion = (a, prefijo = "") => `<option value="${prefijo}${a.clave}" data-reaccion="${a.reaccion}" data-texto="${escapar(prefijo ? `Espada: tiras con Físico. ${a.texto}` : a.texto)}" ${!prefijo && a.clave === accionPorDefecto ? "selected" : ""}>${escapar(a.nombre)}${a.adicional ? " (adicional)" : ""}</option>`;
+  const opcionAccion = (a, prefijo = "") => `<option value="${prefijo}${a.clave}" data-reaccion="${a.reaccion || Boolean(reaccionA)}" data-texto="${escapar(prefijo ? `Espada: tiras con Físico. ${a.texto}` : a.texto)}" ${`${prefijo}${a.clave}` === accionSeleccionada ? "selected" : ""}>${escapar(a.nombre)}${a.adicional ? " (adicional)" : ""}</option>`;
   const grupoEspada = accionesFisc.length
     ? `<optgroup label="Como FISC (abalorio Espada)">${accionesFisc.map(a => opcionAccion(a, "fisc:")).join("")}</optgroup>`
     : "";
@@ -95,12 +104,17 @@ export async function abrirDialogoAccion(actor, cartaId, { quemar = false, bonoE
     ? `<optgroup label="Habilidades (quema la carta)">${habilidades.map(h =>
         `<option value="habilidad:${h.id}" data-reaccion="false" data-texto="${escapar(`Usas la habilidad ${h.name}${h.system.requiereTirada === false ? " (sin tirada)" : ""}.`)}">${escapar(h.name)}</option>`).join("")}</optgroup>`
     : "";
-  const textoInicial = acciones.find(a => a.clave === accionPorDefecto)?.texto ?? "";
+  const textoInicial = [...acciones, ...accionesFisc].find(a => a.clave === accionPorDefecto)?.texto ?? "";
 
   const estado = actor.contextoAcciones();
   const avisoReaccion = estado.sinReacciones
     ? "Agotamiento 4+: no puede reaccionar (solo como excepción)."
     : estado.enCombate && estado.reaccionUsada ? "Ya usó su reacción este turno (solo como excepción)." : "";
+  // (v0.23.0) Acciones del turno de combate agotadas (una acción que no sea reacción pide excepción).
+  const avisoAcciones = estado.enCombate && estado.turno?.accionesAgotadas
+    ? `Ya ha realizado ${estado.turno.acciones}/${estado.turno.accionesMax} acción(es) este turno: otra acción pide excepción (las reacciones y acciones adicionales no cuentan).`
+    : "";
+  const ataqueReaccion = reaccionA ? game.messages.get(reaccionA.mensajeId)?.getFlag("cartas-y-dados", "ataque") ?? null : null;
 
   const quemaPorReglas = esMist || carta.system.seQuema || Boolean(actor.system.agotamiento?.efectos?.quemarAlUsar);
   const motivoQuema = esMist ? "las cartas MIST siempre se queman"
@@ -121,6 +135,8 @@ export async function abrirDialogoAccion(actor, cartaId, { quemar = false, bonoE
         <i class="fa-solid ${SISTEMA_CONFIG.ICONOS_CARACTERISTICA[caract] ?? "fa-diamond"}"></i>
         <strong>${escapar(nombreVisibleCarta(carta))}</strong> · ${abreviadoPalo(carta.system.palo)} (${escapar(nombreCaracteristica(caract))}) · ${actor._dadosDeCaracteristica(caract)}${carta.system.tipoDado}
       </p>
+      ${ataqueReaccion ? `<p class="hint"><i class="fa-solid fa-bolt"></i> Reacción al ataque de <strong>${escapar(ataqueReaccion.atacanteNombre ?? "?")}</strong> contra <strong>${escapar(ataqueReaccion.objetivoNombre ?? "?")}</strong>: el resultado se resta al daño.</p>` : ""}
+      ${avisoAcciones ? `<p class="hint cyd-aviso-reaccion"><i class="fa-solid fa-triangle-exclamation"></i> ${escapar(avisoAcciones)}</p>` : ""}
       ${bonoExtra ? `<p class="hint"><i class="fa-solid fa-plus"></i> ${escapar(motivoBono || "Bono")}: +${Number(bonoExtra) || 0} a la tirada de esta carta.</p>` : ""}
       ${amistad ? `<p class="hint"><i class="fa-solid fa-handshake"></i> Amistad: ${escapar(amistad.aliado)} jugó ${escapar(nombreCaracteristica(caract))} en su última acción: tiras 1 dado más (salvo en la Acción del compañero).</p>` : ""}
 
@@ -255,6 +271,6 @@ export async function abrirDialogoAccion(actor, cartaId, { quemar = false, bonoE
   // La casilla Quemar solo se pasa como excepción cuando difiere de lo que dicen las reglas
   // (así la carta de Ataque apuntado aplica sus propias reglas de quema).
   const quemarExplicito = eleccion.quemar !== quemaPorReglas ? eleccion.quemar : undefined;
-  await actor.jugarCarta(cartaId, { ...eleccion, quemar: quemarExplicito, bonoExtra, motivoBono });
+  await actor.jugarCarta(cartaId, { ...eleccion, quemar: quemarExplicito, bonoExtra, motivoBono, reaccionA });
   return true;
 }

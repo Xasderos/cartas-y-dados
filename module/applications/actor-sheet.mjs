@@ -41,6 +41,7 @@ export class HojaPersonajeActor extends VentanaDinamicaMixin(RetratoFichaMixin(H
       otraManoMiniTurno: HojaPersonajeActor.#onOtraManoMiniTurno,
       terminarMiniTurno: HojaPersonajeActor.#onTerminarMiniTurno,
       restablecerReaccion: HojaPersonajeActor.#onRestablecerReaccion,
+      restablecerTurno: HojaPersonajeActor.#onRestablecerTurno, // (v0.23.0)
       descartarCarta: HojaPersonajeActor.#onDescartarCarta,
       quemarCarta: HojaPersonajeActor.#onQuemarCarta,
       robarTrinket: HojaPersonajeActor.#onRobarTrinket,
@@ -61,6 +62,8 @@ export class HojaPersonajeActor extends VentanaDinamicaMixin(RetratoFichaMixin(H
       retirarEstadoMistico: HojaPersonajeActor.#onRetirarEstadoMistico,
       // (v0.19.0) Alta Scentia · Ilusionista
       cambiarHuecoIlusion: HojaPersonajeActor.#onCambiarHuecoIlusion,
+      crearIlusion: HojaPersonajeActor.#onCrearIlusion, // (v0.23.0)
+      disiparIlusion: HojaPersonajeActor.#onDisiparIlusion, // (v0.23.0)
       mantenerPesadillas: HojaPersonajeActor.#onMantenerPesadillas,
       abalanzarPesadillas: HojaPersonajeActor.#onAbalanzarPesadillas,
       sacrificarReflejo: HojaPersonajeActor.#onSacrificarReflejo,
@@ -200,6 +203,8 @@ export class HojaPersonajeActor extends VentanaDinamicaMixin(RetratoFichaMixin(H
       habilidades,
       subidaNivel,
       estadoAcciones: actor.contextoAcciones(),
+      // (v0.23.0) Panel de Turno de la barra lateral (parcial `cyd-panel-turno`).
+      turnoPanel: { conPilas: pilasInicializadas, conTrinkets: true, conDescanso: false, etiquetaRobar: "Inicio de Turno" },
       // (v0.16.0) Alta Scentia: primera carta del Mazo, artilugio y dados embotellados
       altaScentia: actor.isOwner ? actor.contextoAltaScentia() : null,
       // (v0.19.0) Ilusionista: huecos de ilusión, pesadillas y carta sobre «Visto y No visto»
@@ -575,6 +580,7 @@ export class HojaPersonajeActor extends VentanaDinamicaMixin(RetratoFichaMixin(H
     else if (target.dataset.estado === "corrupcionFisica") await this.document.retirarCorrupcionFisica(); // (v0.20.0)
     else if (target.dataset.estado === "pesadillas") await this.document.retirarPesadillas(); // (v0.19.0)
     else if (target.dataset.estado === "marcaCombo") await this.document.retirarMarcaCombo(); // (v0.22.0)
+    else if (target.dataset.estado === "pasoEnFalso") await this.document.retirarPasoEnFalso(); // (v0.23.0)
   }
 
   /**
@@ -584,6 +590,49 @@ export class HojaPersonajeActor extends VentanaDinamicaMixin(RetratoFichaMixin(H
    */
   static async #onCambiarHuecoIlusion(event, target) {
     await this.document.cambiarHuecosIlusion(Number(target.dataset.delta) || 1);
+  }
+
+  /**
+   * (v0.23.0) Ilusionista: diálogo para crear una ilusión (nombre, tamaño en huecos y notas).
+   */
+  static async #onCrearIlusion() {
+    const actor = this.document;
+    const contexto = actor.contextoIlusionista();
+    if (!contexto?.huecos) return;
+    const escapar = foundry.utils.escapeHTML;
+    const opciones = contexto.opcionesTamano.map(o =>
+      `<option value="${o.huecos}" ${o.huecos === 1 ? "selected" : ""}>${escapar(o.nombre)} · ${o.huecos} hueco(s)${o.disponible ? "" : " (sin huecos: excepción)"}</option>`).join("");
+    const datos = await DialogV2.prompt({
+      ...opcionesDialogoSistema({ width: 440 }),
+      window: { title: "Crear ilusión", icon: "fa-solid fa-wand-sparkles" },
+      content: `
+        <p>Huecos libres: <strong>${contexto.huecos.libres}/${contexto.huecos.max}</strong>. La ilusión aparece hasta a 10 m de ti y no puede atacar. Disiparla no devuelve los huecos (se recuperan al descansar).</p>
+        <div class="form-group"><label>Nombre</label><input type="text" name="nombre" placeholder="Muro de piedra, doble de ti..." autofocus /></div>
+        <div class="form-group"><label>Tamaño</label><select name="huecos">${opciones}</select></div>
+        <div class="form-group"><label>Notas</label><input type="text" name="notas" placeholder="Qué hace, dónde está..." /></div>`,
+      ok: {
+        label: "Crear ilusión", icon: "fa-solid fa-wand-sparkles",
+        callback: (event, button) => ({
+          nombre: button.form.elements.nombre.value,
+          huecos: Number(button.form.elements.huecos.value) || 1,
+          notas: button.form.elements.notas.value
+        })
+      },
+      rejectClose: false
+    });
+    if (!datos) return;
+    await actor.crearIlusion(datos);
+    this.render();
+  }
+
+  /**
+   * (v0.23.0) Ilusionista: disipa una ilusión de la lista.
+   * @param {PointerEvent} _event
+   * @param {HTMLElement} target - `data-ilusion-id`.
+   */
+  static async #onDisiparIlusion(_event, target) {
+    await this.document.disiparIlusion(target.dataset.ilusionId);
+    this.render();
   }
 
   /** (v0.19.0) Ilusionista · Pesadillas: sacrificar 1 hueco para mantenerlas un turno más. */
@@ -675,7 +724,17 @@ export class HojaPersonajeActor extends VentanaDinamicaMixin(RetratoFichaMixin(H
 
   /** Vuelve a dejar disponible la reacción (control manual para excepciones). */
   static async #onRestablecerReaccion() {
-    await this.document.restablecerReaccion();
+    await this.document.restablecerReaccion({ soloReaccion: true });
+    this.render();
+  }
+
+  /**
+   * (v0.23.0) Reinicia a mano (excepción) las acciones o el movimiento usados en el turno de combate.
+   * @param {PointerEvent} _event
+   * @param {HTMLElement} target - `data-parte`: "acciones" o "movimiento".
+   */
+  static async #onRestablecerTurno(_event, target) {
+    await this.document.restablecerTurno(target.dataset.parte === "movimiento" ? "movimiento" : "acciones");
     this.render();
   }
 
@@ -814,7 +873,7 @@ export class HojaPersonajeActor extends VentanaDinamicaMixin(RetratoFichaMixin(H
 
     const nombresPorDefecto = {
       raza: "Nueva Raza",
-      origen: "Nuevo Origen",
+      origen: "Nueva Constelación",
       clase: "Nueva Clase",
       objeto: "Nuevo Objeto",
       habilidad: "Nueva Habilidad"

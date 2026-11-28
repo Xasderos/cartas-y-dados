@@ -127,3 +127,67 @@
   min-height: 200px;
   overflow-y: auto;
 }
+
+/* ======================================================================== */
+/*  PANEL DE TURNO (v0.23.0): barra lateral de PJ y PNJ                     */
+/*  Estado (acciones, reacción, movimiento) y controles de turno en una     */
+/*  columna; con la ficha estrecha (< 640px) los botones se abren en fila.  */
+/* ======================================================================== */
+
+.cyd-panel-turno {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 6px;
+  background: var(--cyd-tinte);
+  border: 1px solid var(--cyd-borde-suave);
+  border-radius: var(--cyd-radio);
+  min-width: 0;
+}
+
+.cyd-panel-turno .cyd-cabecera-seccion h3 {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.cyd-turno-estado {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cyd-turno-estado .cyd-chip-estado {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: 2px 6px;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.cyd-turno-botones {
+  --cyd-cols: 1;
+  --cyd-col-min: 8rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--cyd-col-min)), 1fr));
+  gap: 4px;
+}
+
+.cartas-y-dados .window-content .cyd-turno-botones button {
+  width: 100%;
+  height: auto;
+  min-height: 26px;
+  padding: 2px 6px;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  white-space: normal;
+}
+
+.cartas-y-dados .window-content .cyd-turno-botones button i {
+  color: var(--cyd-azul);
+}
+
+@container cyd-hoja (max-width: 640px) {
+  .cyd-turno-estado .cyd-chip-estado {
+    flex: 0 1 auto;
+  }
+}

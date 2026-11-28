@@ -80,6 +80,7 @@ export class SistemaCombat extends Combat {
     await actor.avanzarPesadillas?.(); // (v0.19.0) Ilusionista
     await actor.avanzarCaleidoscopio?.(); // (v0.19.0) Ilusionista
     await actor.avanzarCorrupcionFisica?.(); // (v0.20.0) Brujo
+    await actor.avanzarPasoEnFalso?.(); // (v0.23.0) Ilusionista
   }
 
   /**
