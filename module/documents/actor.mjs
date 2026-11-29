@@ -20,6 +20,7 @@ import { leerAjuste } from "../settings.mjs";
 import { registrarAbalorioJugado, subirNivelPeligro } from "../peligro.mjs";
 import { categoriaTirada, crearMensajeChat } from "../chat.mjs";
 import { datosReaccionAtaque, htmlResolucionReaccionAtaque } from "../reacciones.mjs";
+import { propiedadPila, solicitarPilasAlMaster, tienePilasCompletas } from "../permisos-pilas.mjs";
 
 export class SistemaActor extends Actor {
 
@@ -31,11 +32,20 @@ export class SistemaActor extends Actor {
    * Crea (si faltan) las 6 pilas de cartas del Actor dentro de una carpeta `Cards` con su nombre.
    * (v0.17.1) Las llamadas simultáneas para el mismo Actor (doble clic, asistente + botón) esperan
    * a la misma inicialización, y la carpeta se obtiene con `obtenerOCrearCarpeta` para no duplicarla.
+   * (v0.24.3) Crear `Cards` y carpetas requiere permisos de Master: si lo inicia un jugador y le falta
+   * alguna pila, se la pide al Master activo por socket (`solicitarPilasAlMaster`) y espera.
    * @returns {Promise<Object>} `system.pilasDocumentos` tras la inicialización.
    */
   async inicializarPilasDeJugador() {
     if (this._promesaInicializarPilas) return this._promesaInicializarPilas;
-    this._promesaInicializarPilas = this._inicializarPilasDeJugador()
+    const crear = game.user.isGM
+      ? () => this._inicializarPilasDeJugador()
+      : async () => {
+        if (!tienePilasCompletas(this)) await solicitarPilasAlMaster(this);
+        this.prepareData();
+        return this.system.pilasDocumentos;
+      };
+    this._promesaInicializarPilas = crear()
       .finally(() => { this._promesaInicializarPilas = null; });
     return this._promesaInicializarPilas;
   }
@@ -64,9 +74,8 @@ export class SistemaActor extends Actor {
       const pilaExistente = idActual ? game.cards.get(idActual) : null;
 
       if (!pilaExistente) {
-        const ownership = def.publico
-          ? { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER }
-          : { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE };
+        // (v0.24.3) Los dueños del Actor son dueños de sus pilas (robar, barajar y mover cartas).
+        const ownership = propiedadPila(this, def.publico);
 
         const nuevaPila = await Cards.create({
           name: def.nombre,
@@ -3952,9 +3961,6 @@ export class SistemaActor extends Actor {
    * @returns {Promise<void>}
    */
   async _asegurarPilasInvocacion(invocacion) {
-    const { NONE, OBSERVER, OWNER } = CONST.DOCUMENT_OWNERSHIP_LEVELS;
-    const duenos = Object.fromEntries(Object.entries(this.ownership ?? {})
-      .filter(([id, nivel]) => id !== "default" && nivel >= OWNER));
     const pilasInvocador = this.system.pilas ?? {};
     const idsInvocador = new Set(Object.values(pilasInvocador).filter(Boolean));
     const cambios = {};
@@ -3988,7 +3994,7 @@ export class SistemaActor extends Actor {
       carpeta ??= await obtenerOCrearCarpeta("Cards", invocacion.name, "#2b3a4a");
       const pila = await Cards.create({
         name: `${invocacion.name} - ${def.nombre}`, type: def.tipo, folder: carpeta.id,
-        ownership: { default: def.publico ? OBSERVER : NONE, ...duenos }
+        ownership: propiedadPila(this, def.publico) // (v0.24.3) incluye el permiso por defecto del Invocador
       });
       cambios[`system.pilas.${def.clave}`] = pila.id;
     }

@@ -26,6 +26,7 @@ import { personalizarBannerPausa } from "./applications/game-pause.mjs";
 import { opcionesDialogoSistema, registrarReajusteEnResize } from "./applications/ventana-dinamica.mjs";
 import { activarBotonesTiradaPendiente, registrarSocketDados } from "./dados.mjs";
 import { efectosPeligro, registrarSocketPeligro } from "./peligro.mjs";
+import { registrarSincronizacionPilas, registrarSocketPilas, sincronizarPropiedadPilas } from "./permisos-pilas.mjs";
 import { leerTamanoBase, registrarAjustesDelSistema } from "./settings.mjs";
 import { limpiarNombreCarta, nombreVisibleCarta, tieneRasgoRacial } from "./config.mjs";
 import { registrarAjustesChat } from "./chat.mjs";
@@ -194,6 +195,8 @@ Hooks.once("ready", async () => {
   registrarSocketPeligro(); // (v0.21.0) Nivel de peligro: peticiones de los jugadores al Master
   registrarSocketAltaScentia(); // (v0.16.0) Monóculo indiscreto
   registrarSocketInvocador(); // (v0.22.0) Invocador: el Master crea la invocación y coloca su Token
+  registrarSocketPilas(); // (v0.24.3) El Master crea las pilas que pide un jugador
+  registrarSincronizacionPilas(); // (v0.24.3) Los dueños del Actor son dueños de sus pilas
 
   // (v0.14.1) El ajuste "tamanoBase" guardaba índices ("0".."4"): se convierte al nombre del tamaño.
   if (game.user.isGM && game.settings.get("cartas-y-dados", "tamanoBase") !== leerTamanoBase()) {
@@ -210,6 +213,17 @@ Hooks.once("ready", async () => {
       if (fusionadas) console.log(`Cartas y Dados | Fusionadas ${fusionadas} carpetas duplicadas.`);
     } catch (err) {
       console.warn("Cartas y Dados | Error fusionando carpetas duplicadas:", err);
+    }
+  }
+
+  // (v0.24.3) Las pilas creadas antes no tenían dueños: los jugadores no podían robar, barajar ni
+  // mover cartas. El Master activo da OWNER de cada pila a los dueños de su Actor.
+  if (game.users.activeGM?.isSelf) {
+    try {
+      const ajustadas = await sincronizarPropiedadPilas();
+      if (ajustadas) console.log(`Cartas y Dados | Permisos actualizados en ${ajustadas} pilas de cartas.`);
+    } catch (err) {
+      console.warn("Cartas y Dados | Error actualizando los permisos de las pilas:", err);
     }
   }
 
