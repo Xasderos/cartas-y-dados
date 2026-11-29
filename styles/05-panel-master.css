@@ -412,28 +412,34 @@
 /* ======================================================================== */
 
 /* Raíz: ocupa el ancho de la columna central; solo el panel recibe el ratón */
-#cyd-panel-mano.cyd-panel-mano-app {
+#ui-bottom > .cyd-panel-mano-app,
+.cartas-y-dados.cyd-panel-mano-app {
   --cyd-mano-fondo: var(--color-cool-5-90, rgba(11, 10, 19, 0.9));
   --cyd-mano-borde: var(--color-cool-4, #302831);
   flex: none;
+  align-self: stretch;
   display: flex;
   justify-content: center;
   width: 100%;
   pointer-events: none;
 }
 
-.theme-light #cyd-panel-mano.cyd-panel-mano-app,
-#cyd-panel-mano.cyd-panel-mano-app.theme-light {
+.theme-light .cartas-y-dados.cyd-panel-mano-app,
+.cartas-y-dados.cyd-panel-mano-app.theme-light {
   --cyd-mano-fondo: color-mix(in srgb, var(--color-light-1, #f3efe6) 94%, transparent);
   --cyd-mano-borde: var(--color-light-5, #b5b3a4);
 }
 
 /* Panel desplegado: pegado al borde inferior, esquinas superiores redondeadas */
-#cyd-panel-mano .cyd-mano-dock {
+/* (v0.24.2) Ancho mínimo en unidades de pantalla: el panel nunca se encoge a una columna
+   aunque su raíz se ajuste al contenido; alto máximo que deja sitio a la barra de macros. */
+.cyd-panel-mano-app .cyd-mano-dock {
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
   width: 100%;
-  max-height: min(46vh, 30rem);
+  min-width: min(50vw, 60rem);
+  max-height: min(40vh, 28rem);
   min-height: 0;
   padding: 6px 8px 4px;
   overflow: hidden;
@@ -448,8 +454,9 @@
 }
 
 /* Oculto: solo la pestaña, centrada */
-#cyd-panel-mano.cyd-mano-oculto .cyd-mano-dock {
+.cyd-panel-mano-app.cyd-mano-oculto .cyd-mano-dock {
   width: auto;
+  min-width: 0;
   padding: 0;
   background: none;
   border: none;
@@ -488,6 +495,7 @@
 .cyd-mano-app {
   container: cyd-mano / inline-size;
   display: flex;
+  width: 100%;
   flex: 1 1 auto;
   flex-direction: column;
   gap: 6px;

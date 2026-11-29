@@ -4,7 +4,7 @@
 
 A custom RPG system for **Foundry VTT v14** (`14.371+`) that combines personal card decks with dice rolls. No external modules required.
 
-**Current version:** 0.24.1 (beta)
+**Current version:** 0.24.2 (beta)
 
 ## Installation
 
