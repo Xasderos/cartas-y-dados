@@ -2,6 +2,7 @@
   (v0.23.0) Panel de Turno, parcial `cyd-panel-turno`.
   (v0.23.1) Más compacto: indicadores de icono + valor (la explicación va en `data-tooltip`) y
   controles en una cuadrícula sencilla de botones con etiquetas cortas.
+  (v0.23.3) Los botones del mini turno van en su propio apartado «Fuera de combate».
   PJ: barra lateral, con cabecera «Turno». PNJ: `{{> cyd-panel-turno embebido=true}}` dentro de la
   sección «Mazo de Jefe» (su posición anterior a v0.23.0), sin cabecera propia.
   Contexto: `estadoAcciones` (SistemaActor#contextoAcciones), `esPropietario`, `turnoPanel`
@@ -71,6 +72,11 @@
       {{/if}}
       <button type="button" data-action="finCombate" data-tooltip="Fin de Combate: Mano, Descarte y En Juego vuelven a sus mazos"><i class="fa-solid fa-rotate"></i> Fin</button>
       <button type="button" data-action="descansar" data-tooltip="Descansar: todo vuelve a los mazos (también las Quemadas) y recuperas la Salud"><i class="fa-solid fa-campground"></i> Descanso</button>
+    </div>
+
+    {{!-- (v0.23.3) Apartado propio para el mini turno fuera de combate --}}
+    <h4 class="cyd-turno-subtitulo"><i class="fa-solid fa-stopwatch"></i> Fuera de combate</h4>
+    <div class="cyd-turno-botones">
       {{#if estadoAcciones.miniTurno}}
         {{#if estadoAcciones.miniTurno.esReaccion}}
           <button type="button" disabled data-tooltip="Sin más robos: una reacción fuera de combate solo roba una mano; si no tienes la carta adecuada, falla"><i class="fa-solid fa-ban"></i> Otra mano</button>
