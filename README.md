@@ -2,9 +2,9 @@
 
 > ⚠️ AI-assisted project. Code, in-game UI and internal docs are currently in Spanish. Button names below are given in Spanish (as shown in-game) with an English translation.
 
-A custom RPG system for **Foundry VTT v14** (`14.369+`) that combines personal card decks with dice rolls. No external modules required.
+A custom RPG system for **Foundry VTT v14** (`14.371+`) that combines personal card decks with dice rolls. No external modules required.
 
-**Current version:** 0.23.1 (beta)
+**Current version:** 0.23.2 (beta)
 
 ## Installation
 
