@@ -233,20 +233,9 @@
   --cyd-col-min: 6.5rem;
 }
 
-/* (v0.23.3) Subtítulo del apartado «Fuera de combate» del Panel de Turno */
-.cyd-turno-subtitulo {
-  margin: 4px 0 0;
-  padding-top: 4px;
-  border: none;
-  border-top: 1px solid var(--cyd-borde-suave);
-  font-size: 0.78rem;
-  font-weight: bold;
-  color: var(--cyd-texto-suave, inherit);
-  overflow-wrap: anywhere;
-}
-
-.cyd-turno-subtitulo i {
-  color: var(--cyd-azul);
+/* (v0.23.3) Cabecera «Fuera de combate»: mismo aspecto que «Turno», con algo de aire encima */
+.cyd-panel-turno .cyd-turno-subtitulo {
+  margin-top: 4px;
 }
 
 .cartas-y-dados .window-content .cyd-turno-botones button {
