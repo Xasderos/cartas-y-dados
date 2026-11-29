@@ -1,33 +1,30 @@
 /**
  * @file panel-mano.mjs
- * @description (v0.24.0) Panel «Mano y Turno»: ventana compacta y plegable con los controles de
- * turno, la mano y los enlaces a las 6 pilas de un Personaje, para jugar viendo el tablero sin
- * tener la ficha abierta.
+ * @description (v0.24.0) Panel «Mano y Turno»: controles de turno, la mano y los enlaces a las 6
+ * pilas de un Personaje, para jugar viendo el tablero sin tener la ficha abierta.
+ *
+ * (v0.24.1) Panel anclado (sin marco de ventana) en la parte inferior de la pantalla, dentro de
+ * `#ui-bottom` de Foundry (columna central, bajo la barra de macros): siempre desplegado; se oculta
+ * o se muestra con su botón (queda una pestaña «Mano y Turno»), con el botón de mano de los
+ * controles de Token o con el atajo de teclado. Estado en el ajuste de cliente `panelManoOculto`.
  *
  * - Cada usuario ve sus Personajes (los que posee, `isOwner`); si tiene varios, elige en un
  *   selector cuál mostrar. Al controlar el Token de uno de ellos, el panel cambia a ese Personaje.
- * - Se abre con el botón de mano (`fa-hand`) de los controles de Token, con un atajo de teclado
- *   configurable o, si el ajuste de cliente `panelManoAlEntrar` está activo, al entrar en el mundo.
- * - Plegado (ajuste de cliente `panelManoPlegado`): solo la barra superior (recursos y pilas).
- * - Reutiliza el parcial `cyd-panel-turno` y las mismas acciones del Actor que la ficha de PJ.
- *   Se refresca solo con los hooks de Actor, Cartas, Items, Combate y Ajustes del Personaje mostrado.
+ * - (v0.24.1) Si el Personaje es Invocador con invocación creada, un botón alterna la vista entre
+ *   el Personaje y su invocación (su Mano, Trinkets En Juego, Salud y turno propios).
+ * - Reutiliza el parcial `cyd-panel-turno` y las mismas acciones del Actor que las fichas.
+ *   Se refresca solo con los hooks de Actor, Cartas, Items, Combate y Ajustes del Actor mostrado.
  */
 
-import { VentanaDinamicaMixin, ajustarPosicionAPantalla } from "./ventana-dinamica.mjs";
+import { VentanaDinamicaMixin } from "./ventana-dinamica.mjs";
 import { abrirDialogoAccion } from "./dialogo-accion.mjs";
 import { contextoCartasMano, dialogoRobarTrinket } from "./actor-sheet.mjs";
-import { contextoBarraSalud } from "../config.mjs";
+import { contextoBarraSalud, INVOCACIONES } from "../config.mjs";
 import { preguntarTipoDescanso } from "../documents/actor.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 const SYSTEM_ID = "cartas-y-dados";
-
-/** Tamaño desplegado por defecto (px). */
-const TAMANO_DESPLEGADO = Object.freeze({ width: 860, height: 360 });
-
-/** Espacio libre (px) que se deja bajo el panel en su posición inicial (barra de macros). */
-const MARGEN_INFERIOR_INICIAL = 110;
 
 /**
  * Pilas que se enlazan en la barra, en orden, con su icono canónico (docs-ia/estilos.md).
@@ -56,31 +53,39 @@ export class PanelManoApp extends VentanaDinamicaMixin(HandlebarsApplicationMixi
   /** @type {PanelManoApp|null} Instancia única del cliente. */
   static instancia = null;
 
-  /** Abre (o trae al frente) el panel. */
-  static mostrar() {
+  /**
+   * Coloca el panel anclado abajo y lo despliega (botón de los controles de Token, API).
+   * @returns {Promise<void>}
+   */
+  static async mostrar() {
     this.instancia ??= new PanelManoApp();
-    this.instancia.render({ force: true });
-    if (this.instancia.minimized) this.instancia.maximize();
+    if (game.settings.get(SYSTEM_ID, "panelManoOculto")) await game.settings.set(SYSTEM_ID, "panelManoOculto", false);
+    await this.instancia.render({ force: true });
   }
 
-  /** Abre el panel si está cerrado y lo cierra si está abierto (atajo de teclado). */
-  static alternar() {
-    if (this.instancia?.rendered) this.instancia.close();
-    else this.mostrar();
+  /**
+   * Muestra u oculta el panel (atajo de teclado). Si aún no está colocado, lo coloca desplegado.
+   * @returns {Promise<void>}
+   */
+  static async alternar() {
+    if (!this.instancia?.rendered) return this.mostrar();
+    await this.instancia.alternarVisible();
   }
 
   /** @override */
   static DEFAULT_OPTIONS = {
     id: "cyd-panel-mano",
     classes: ["cartas-y-dados", "cyd-panel-mano-app"],
-    position: { ...TAMANO_DESPLEGADO },
+    // (v0.24.1) Sin marco ni posición propia: el CSS lo ancla en `#ui-bottom` (ver `_insertElement`).
     window: {
-      resizable: true,
+      frame: false,
+      positioned: false,
       title: "Mano y Turno",
       icon: "fa-solid fa-hand"
     },
     actions: {
-      plegarPanel: PanelManoApp.#onPlegarPanel,
+      alternarVisible: PanelManoApp.#onAlternarVisible,
+      alternarVista: PanelManoApp.#onAlternarVista,
       abrirFicha: PanelManoApp.#onAbrirFicha,
       abrirPila: PanelManoApp.#onAbrirPila,
       robarTurno: PanelManoApp.#onRobarTurno,
@@ -107,34 +112,43 @@ export class PanelManoApp extends VentanaDinamicaMixin(HandlebarsApplicationMixi
     }
   };
 
-  /** Alto que tenía el panel desplegado antes de plegarlo (para restaurarlo). */
-  #altoDesplegado = null;
+  /** (v0.24.1) Si se muestra la invocación del Personaje en vez del propio Personaje. */
+  #verInvocacion = false;
 
   /**
-   * Posición inicial: centrado en la parte inferior, por encima de la barra de macros, para no
-   * tapar el centro del tablero. Después se recorta a la pantalla (ventanas dinámicas).
+   * (v0.24.1) Inserta el panel al final de `#ui-bottom` (bajo la barra de macros), de modo que queda
+   * anclado al borde inferior de la columna central de la interfaz, entre los controles de la
+   * izquierda y la barra lateral. Sin `#ui-bottom`, se comporta como cualquier aplicación.
    * @override
    */
-  _initializeApplicationOptions(options) {
-    const opciones = super._initializeApplicationOptions(options);
-    const pos = opciones.position;
-    if (!Number.isFinite(pos.left)) pos.left = Math.round((window.innerWidth - pos.width) / 2);
-    if (!Number.isFinite(pos.top)) pos.top = Math.round(window.innerHeight - pos.height - MARGEN_INFERIOR_INICIAL);
-    ajustarPosicionAPantalla(pos);
-    return opciones;
+  async _insertElement(element, options = {}) {
+    const destino = document.getElementById("ui-bottom");
+    if (!destino) return super._insertElement(element, options);
+    const existente = document.getElementById(element.id);
+    if (existente && existente !== element) existente.replaceWith(element);
+    else if (!existente) destino.append(element);
   }
 
-  /** Si el panel está plegado (solo la barra superior). */
-  get plegado() {
-    return Boolean(game.settings.get(SYSTEM_ID, "panelManoPlegado"));
+  /** Si el panel está oculto (solo queda la pestaña para mostrarlo). */
+  get oculto() {
+    return Boolean(game.settings.get(SYSTEM_ID, "panelManoOculto"));
   }
 
   /**
-   * Personaje mostrado: el elegido en el selector (ajuste de cliente `panelManoActor`), si no el
-   * Personaje asignado al usuario y, si no, el primero disponible.
+   * Oculta o muestra el panel y lo vuelve a dibujar.
+   * @returns {Promise<void>}
+   */
+  async alternarVisible() {
+    await game.settings.set(SYSTEM_ID, "panelManoOculto", !this.oculto);
+    this.render();
+  }
+
+  /**
+   * Personaje seleccionado: el elegido en el selector (ajuste de cliente `panelManoActor`), si no
+   * el Personaje asignado al usuario y, si no, el primero disponible.
    * @returns {Actor|null}
    */
-  get actor() {
+  get personaje() {
     const disponibles = personajesDisponibles();
     const elegido = game.settings.get(SYSTEM_ID, "panelManoActor");
     return disponibles.find(a => a.id === elegido)
@@ -144,12 +158,39 @@ export class PanelManoApp extends VentanaDinamicaMixin(HandlebarsApplicationMixi
   }
 
   /**
-   * Cambia el Personaje mostrado y vuelve a dibujar el panel.
-   * @param {string} actorId
+   * (v0.24.1) Invocación del Personaje seleccionado (creada, esté o no invocada).
+   * @returns {Actor|null}
    */
-  async mostrarActor(actorId) {
-    if (!actorId || actorId === this.actor?.id) return;
-    await game.settings.set(SYSTEM_ID, "panelManoActor", actorId);
+  get invocacion() {
+    const personaje = this.personaje;
+    return personaje?.esInvocador() ? personaje.actorInvocacion() : null;
+  }
+
+  /**
+   * Actor mostrado: la invocación si se eligió esa vista y existe; si no, el Personaje.
+   * @returns {Actor|null}
+   */
+  get actor() {
+    return (this.#verInvocacion && this.invocacion) || this.personaje;
+  }
+
+  /** ¿Se está mostrando la invocación? */
+  get viendoInvocacion() {
+    const actor = this.actor;
+    return Boolean(actor) && actor.id !== this.personaje?.id;
+  }
+
+  /**
+   * Cambia el Personaje mostrado (y, opcionalmente, pasa a la vista de su invocación).
+   * @param {string} actorId - Id del Personaje.
+   * @param {object} [opciones]
+   * @param {boolean} [opciones.invocacion=false] - Mostrar su invocación.
+   */
+  async mostrarActor(actorId, { invocacion = false } = {}) {
+    if (!actorId) return;
+    if (actorId === this.personaje?.id && invocacion === this.#verInvocacion) return;
+    this.#verInvocacion = invocacion;
+    if (actorId !== this.personaje?.id) await game.settings.set(SYSTEM_ID, "panelManoActor", actorId);
     this.render();
   }
 
@@ -162,14 +203,30 @@ export class PanelManoApp extends VentanaDinamicaMixin(HandlebarsApplicationMixi
   /** @override */
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
+    const personaje = this.personaje;
+    const invocacion = this.invocacion;
     const actor = this.actor;
+    const enInvocacion = this.viendoInvocacion;
     const disponibles = personajesDisponibles();
+    const tipoInvocacion = invocacion ? INVOCACIONES[personaje.tipoInvocacion()] : null;
     const base = {
       ...context,
       actor,
-      plegado: this.plegado,
+      oculto: this.oculto,
       selectorActores: disponibles.length > 1
-        ? disponibles.map(a => ({ id: a.id, nombre: a.name, seleccionado: a.id === actor?.id }))
+        ? disponibles.map(a => ({ id: a.id, nombre: a.name, seleccionado: a.id === personaje?.id }))
+        : null,
+      // (v0.24.1) Botón para alternar entre el Personaje y su invocación.
+      vista: invocacion
+        ? {
+          enInvocacion,
+          iconoActual: enInvocacion ? (tipoInvocacion?.icono ?? "fa-paw") : "fa-user",
+          iconoDestino: enInvocacion ? "fa-user" : (tipoInvocacion?.icono ?? "fa-paw"),
+          etiqueta: enInvocacion ? "Personaje" : "Invocación",
+          tooltip: enInvocacion
+            ? `Ver a ${personaje.name}`
+            : `Ver a tu invocación: ${invocacion.name}${personaje.invocacionActiva() ? "" : " (no invocada)"}`
+        }
         : null
     };
     if (!actor) return base;
@@ -201,43 +258,22 @@ export class PanelManoApp extends VentanaDinamicaMixin(HandlebarsApplicationMixi
       trinketsEnJuego,
       // Mismo contexto que el parcial `cyd-panel-turno` de la ficha de PJ.
       estadoAcciones: actor.contextoAcciones(),
-      turnoPanel: { conPilas: pilasInicializadas, conTrinkets: true, conDescanso: false, etiquetaRobar: "Inicio de Turno" }
+      // La invocación usa el mismo panel que su ficha de PNJ (sin Trinkets por descarte).
+      turnoPanel: enInvocacion
+        ? { conPilas: pilasInicializadas, conTrinkets: false, conDescanso: false, etiquetaRobar: "Robar Turno" }
+        : { conPilas: pilasInicializadas, conTrinkets: true, conDescanso: false, etiquetaRobar: "Inicio de Turno" }
     };
   }
 
   /**
-   * Conecta el selector de Personaje y, plegado, ajusta el alto de la ventana a la barra.
+   * Conecta el selector de Personaje.
    * @override
    */
   _onRender(context, options) {
     super._onRender(context, options);
     this.element.querySelector("select[name='cydPanelManoActor']")
       ?.addEventListener("change", ev => this.mostrarActor(ev.currentTarget.value));
-    this.element.classList.toggle("cyd-mano-plegado", this.plegado);
-    if (this.plegado && !this.minimized) requestAnimationFrame(() => this.#ajustarAltoPlegado());
-  }
-
-  /**
-   * Cambia el alto de la ventana conservando su borde inferior (el panel vive anclado abajo).
-   * @param {number} alto
-   */
-  #fijarAltoAnclado(alto) {
-    const { top, height } = this.position;
-    const inferior = (Number(top) || 0) + (Number(height) || 0);
-    this.setPosition(ajustarPosicionAPantalla({ ...this.position, height: alto, top: Math.max(0, inferior - alto) }));
-  }
-
-  /** Alto justo para la cabecera de la ventana y la barra superior (estado plegado). */
-  #ajustarAltoPlegado() {
-    if (!this.rendered || !this.plegado) return;
-    const cabecera = this.element.querySelector(".window-header")?.offsetHeight ?? 0;
-    const contenido = this.element.querySelector(".window-content");
-    const barra = this.element.querySelector(".cyd-mano-barra");
-    if (!contenido || !barra) return;
-    const estilo = getComputedStyle(contenido);
-    const relleno = (parseFloat(estilo.paddingTop) || 0) + (parseFloat(estilo.paddingBottom) || 0);
-    const alto = Math.ceil(cabecera + barra.offsetHeight + relleno + 2);
-    if (Math.abs((this.position.height ?? 0) - alto) > 1) this.#fijarAltoAnclado(alto);
+    this.element.classList.toggle("cyd-mano-oculto", this.oculto);
   }
 
   /**
@@ -251,12 +287,15 @@ export class PanelManoApp extends VentanaDinamicaMixin(HandlebarsApplicationMixi
   /*  ACCIONES                                                                */
   /* ======================================================================== */
 
-  /** Pliega (solo barra) o despliega el panel; recuerda el alto desplegado. */
-  static async #onPlegarPanel() {
-    const plegar = !this.plegado;
-    if (plegar) this.#altoDesplegado = this.position.height;
-    await game.settings.set(SYSTEM_ID, "panelManoPlegado", plegar);
-    if (!plegar) this.#fijarAltoAnclado(this.#altoDesplegado ?? TAMANO_DESPLEGADO.height);
+  /** Oculta el panel (queda la pestaña) o lo vuelve a mostrar. */
+  static async #onAlternarVisible() {
+    await this.alternarVisible();
+  }
+
+  /** (v0.24.1) Alterna la vista entre el Personaje y su invocación. */
+  static #onAlternarVista() {
+    if (!this.invocacion) return;
+    this.#verInvocacion = !this.viendoInvocacion;
     this.render();
   }
 
@@ -343,18 +382,20 @@ export class PanelManoApp extends VentanaDinamicaMixin(HandlebarsApplicationMixi
 }
 
 /**
- * ¿Afecta un documento al Personaje mostrado en el panel? (el propio Actor, uno de sus Items o
+ * ¿Afecta un documento al panel? (el Personaje seleccionado o su invocación, uno de sus Items o
  * una de sus pilas de cartas).
  * @param {foundry.abstract.Document} doc
  * @returns {boolean}
  */
 function afectaAlPanel(doc) {
-  const actor = PanelManoApp.instancia?.rendered ? PanelManoApp.instancia.actor : null;
-  if (!actor || !doc) return false;
-  if (doc.documentName === "Actor") return doc.id === actor.id;
-  if (doc.documentName === "Item") return doc.parent?.id === actor.id;
+  const app = PanelManoApp.instancia?.rendered ? PanelManoApp.instancia : null;
+  const actores = app ? [app.personaje, app.invocacion].filter(Boolean) : [];
+  if (!actores.length || !doc) return false;
+  const ids = actores.map(a => a.id);
+  if (doc.documentName === "Actor") return ids.includes(doc.id);
+  if (doc.documentName === "Item") return ids.includes(doc.parent?.id);
   const pilaId = doc.documentName === "Cards" ? doc.id : doc.parent?.id;
-  return Boolean(pilaId) && Object.values(actor.system.pilas ?? {}).includes(pilaId);
+  return Boolean(pilaId) && actores.some(a => Object.values(a.system.pilas ?? {}).includes(pilaId));
 }
 
 /**
@@ -363,14 +404,15 @@ function afectaAlPanel(doc) {
  */
 export function registrarPanelMano() {
   game.settings.register(SYSTEM_ID, "panelManoAlEntrar", {
-    name: "Abrir «Mano y Turno» al entrar",
-    hint: "Abre el panel «Mano y Turno» (controles de turno, mano y pilas de tu Personaje) al entrar en el mundo. También se abre con el botón de mano de los controles de Token.",
+    name: "Mostrar «Mano y Turno» al entrar",
+    hint: "Al entrar en el mundo, coloca el panel «Mano y Turno» (controles de turno, mano y pilas de tu Personaje) anclado en la parte inferior de la pantalla. Se oculta o se muestra con su botón, con el botón de mano de los controles de Token o con su atajo de teclado.",
     scope: "client",
     config: true,
     type: Boolean,
     default: true
   });
-  game.settings.register(SYSTEM_ID, "panelManoPlegado", {
+  // (v0.24.1) Panel oculto (solo la pestaña inferior); sustituye a `panelManoPlegado`.
+  game.settings.register(SYSTEM_ID, "panelManoOculto", {
     scope: "client",
     config: false,
     type: Boolean,
@@ -409,20 +451,25 @@ export function registrarPanelMano() {
     else if (tokenControls.tools && typeof tokenControls.tools === "object") tokenControls.tools.panelManoCyD = herramienta;
   });
 
-  // Al entrar: abrir el panel si el ajuste está activo (el Master, solo con un Personaje asignado).
+  // Al entrar: colocar el panel anclado si el ajuste está activo (conserva si estaba oculto; el
+  // Master, solo con un Personaje asignado).
   Hooks.once("ready", () => {
     if (!game.settings.get(SYSTEM_ID, "panelManoAlEntrar")) return;
     if (game.user.isGM && !game.user.character) return;
-    if (personajesDisponibles().length) PanelManoApp.mostrar();
+    if (!personajesDisponibles().length) return;
+    PanelManoApp.instancia ??= new PanelManoApp();
+    PanelManoApp.instancia.render({ force: true });
   });
 
-  // Controlar el Token de un Personaje propio lo muestra en el panel.
+  // Controlar el Token de un Personaje propio (o de su invocación) lo muestra en el panel.
   Hooks.on("controlToken", (token, controlado) => {
     const app = PanelManoApp.instancia;
     const actor = token.actor;
-    if (!controlado || !app?.rendered || actor?.type !== "personaje" || !actor.isOwner) return;
-    if (!game.actors.get(actor.id)) return;
-    app.mostrarActor(actor.id);
+    if (!controlado || !app?.rendered || !actor) return;
+    const invocador = actor.type === "pnj" ? actor.invocadorDeInvocacion?.() : null;
+    const personaje = invocador ?? actor;
+    if (personaje.type !== "personaje" || !personaje.isOwner || !game.actors.get(personaje.id)) return;
+    app.mostrarActor(personaje.id, { invocacion: Boolean(invocador) });
   });
 
   // Refresco: Actor, Items, pilas de cartas, combate y ajustes del mundo.

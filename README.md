@@ -4,7 +4,7 @@
 
 A custom RPG system for **Foundry VTT v14** (`14.371+`) that combines personal card decks with dice rolls. No external modules required.
 
-**Current version:** 0.24.0 (beta)
+**Current version:** 0.24.1 (beta)
 
 ## Installation
 
@@ -53,7 +53,7 @@ Create an Actor of type **PNJ**. NPCs roll directly from their sidebar (each Cha
 - Click the portrait to view it full size; the small buttons below it edit the image and the token.
 
 ### Hand & Turn panel
-Press the **hand button** in the Token controls (or assign a key in **Configure Controls**) to open **"Mano y Turno"** (hand & turn): a small floating panel with your health, defense, hand size, exhaustion, links to all six piles, the **Turn** controls and your hand (use, discard or burn cards). Collapse it to a single bar to keep the board clear. If you own several characters, pick one from its selector or just control its token. A client setting opens it automatically when you join.
+**"Mano y Turno"** (hand & turn) is a panel docked to the bottom of the screen with your health, defense, hand size, exhaustion, links to all six piles, the **Turn** controls and your hand (use, discard or burn cards). Hide it with its arrow button to keep the board clear (a small tab stays at the bottom to bring it back), or toggle it with the **hand button** in the Token controls or a key from **Configure Controls**. If you own several characters, pick one from its selector or just control its token. Summoners get a small button to switch between the character and their summon. A client setting places it automatically when you join.
 
 ### Turn flow in combat
 1. Start a combat in Foundry's Combat Tracker as usual.

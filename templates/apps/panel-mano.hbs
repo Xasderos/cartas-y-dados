@@ -1,9 +1,19 @@
 {{!--
   (v0.24.0) Panel «Mano y Turno» (`PanelManoApp`, module/applications/panel-mano.mjs).
-  Barra superior siempre visible: Personaje (selector si hay varios), Salud, Defensa, Mano,
-  Agotamiento, enlaces a las 6 pilas y botones de ficha y plegar. Desplegado: panel de Turno
-  (parcial `cyd-panel-turno`, el mismo que la ficha) | Trinkets En Juego y la Mano.
+  (v0.24.1) Anclado abajo, sin marco de ventana (la raíz lleva `.window-content` para heredar los
+  estilos de controles del sistema). Visible: barra (Personaje/selector, vista Personaje/invocación,
+  Salud, Defensa, Mano, Agotamiento, 6 pilas, ficha y ocultar) y cuerpo (panel de Turno | Trinkets
+  En Juego y la Mano). Oculto: solo la pestaña `.cyd-mano-asa` para volver a mostrarlo.
 --}}
+<div class="window-content cyd-mano-dock">
+{{#if oculto}}
+  <button type="button" class="cyd-mano-asa" data-action="alternarVisible" data-tooltip="Mostrar el panel «Mano y Turno»" aria-label="Mostrar «Mano y Turno»">
+    <i class="fa-solid fa-hand"></i>
+    <span class="cyd-mano-asa-texto">Mano y Turno{{#if actor}} · {{actor.name}}{{/if}}</span>
+    {{#if actor}}<span class="cyd-mano-asa-dato"><i class="fa-solid fa-heart-pulse"></i> {{system.salud.value}}/{{system.salud.maxTotal}}</span>{{/if}}
+    <i class="fa-solid fa-chevron-up"></i>
+  </button>
+{{else}}
 <div class="cyd-mano-app">
   <header class="cyd-mano-barra">
     <div class="cyd-mano-actor">
@@ -13,12 +23,20 @@
             <option value="{{opcion.id}}" {{#if opcion.seleccionado}}selected{{/if}}>{{opcion.nombre}}</option>
           {{/each}}
         </select>
-      {{else if actor}}
-        <strong class="cyd-mano-nombre" data-tooltip="{{actor.name}}">{{actor.name}}</strong>
+      {{/if}}
+      {{#if actor}}
+        {{#if (or vista.enInvocacion (not selectorActores))}}
+          <strong class="cyd-mano-nombre" data-tooltip="{{actor.name}}">{{#if vista.enInvocacion}}<i class="fa-solid {{vista.iconoActual}}"></i> {{/if}}{{actor.name}}</strong>
+        {{/if}}
+      {{/if}}
+      {{#if vista}}
+        <button type="button" class="cyd-btn-mini cyd-mano-vista{{#if vista.enInvocacion}} cyd-activo{{/if}}" data-action="alternarVista" data-tooltip="{{vista.tooltip}}" aria-label="{{vista.tooltip}}">
+          <i class="fa-solid fa-right-left"></i> <i class="fa-solid {{vista.iconoDestino}}"></i> <span class="cyd-mano-vista-texto">{{vista.etiqueta}}</span>
+        </button>
       {{/if}}
     </div>
 
-    {{#if actor}}
+  {{#if actor}}
       <div class="cyd-mano-recursos">
         <span class="cyd-turno-indicador cyd-mano-salud" data-tooltip="Salud: {{barraSalud.valor}} / {{barraSalud.maximo}} ({{barraSalud.porcentaje}} %)">
           <i class="fa-solid fa-heart-pulse"></i>
@@ -51,18 +69,17 @@
       {{#if actor}}
         <button type="button" class="cyd-btn-icono" data-action="abrirFicha" data-tooltip="Abrir la ficha completa" aria-label="Abrir la ficha completa"><i class="fa-solid fa-id-card"></i></button>
       {{/if}}
-      <button type="button" class="cyd-btn-icono" data-action="plegarPanel" data-tooltip="{{#if plegado}}Desplegar: turno y mano{{else}}Plegar: solo esta barra{{/if}}" aria-label="{{#if plegado}}Desplegar{{else}}Plegar{{/if}}">
-        <i class="fa-solid {{#if plegado}}fa-chevron-up{{else}}fa-chevron-down{{/if}}"></i>
+      <button type="button" class="cyd-btn-icono" data-action="alternarVisible" data-tooltip="Ocultar el panel (queda una pestaña abajo para mostrarlo)" aria-label="Ocultar el panel">
+        <i class="fa-solid fa-chevron-down"></i>
       </button>
     </div>
   </header>
 
-  {{#unless plegado}}
-    <main class="cyd-mano-cuerpo">
+  <main class="cyd-mano-cuerpo">
       {{#unless actor}}
         <p class="cyd-texto-vacio">No tienes ningún Personaje propio. Pide al Master que te asigne uno.</p>
       {{else unless pilasInicializadas}}
-        <p class="cyd-texto-vacio">Este Personaje aún no tiene sus pilas de cartas. Ábrelo y usa el «Asistente de Clase».</p>
+        <p class="cyd-texto-vacio">{{#if vista.enInvocacion}}La invocación aún no tiene sus pilas de cartas: se preparan al invocarla.{{else}}Este Personaje aún no tiene sus pilas de cartas. Ábrelo y usa el «Asistente de Clase».{{/if}}</p>
       {{else}}
         <div class="cyd-mano-columnas">
           {{> cyd-panel-turno}}
@@ -121,5 +138,6 @@
         </div>
       {{/unless}}
     </main>
-  {{/unless}}
+</div>
+{{/if}}
 </div>

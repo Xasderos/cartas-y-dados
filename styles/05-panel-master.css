@@ -406,21 +406,91 @@
 
 /* ======================================================================== */
 /*  PANEL «MANO Y TURNO» (v0.24.0, `PanelManoApp`, templates/apps/panel-mano.hbs) */
-/*  Barra superior siempre visible (recursos y pilas); cuerpo con scroll:   */
-/*  panel de Turno | Trinkets En Juego y Mano. Plegado: solo la barra.      */
+/*  (v0.24.1) Anclado abajo, sin marco: vive al final de `#ui-bottom` (columna */
+/*  central de Foundry, bajo la barra de macros). Barra superior + cuerpo con  */
+/*  scroll (panel de Turno | Trinkets En Juego y Mano). Oculto: una pestaña.  */
 /* ======================================================================== */
 
-.cyd-panel-mano-app .window-content {
-  padding: 6px;
+/* Raíz: ocupa el ancho de la columna central; solo el panel recibe el ratón */
+#cyd-panel-mano.cyd-panel-mano-app {
+  --cyd-mano-fondo: var(--color-cool-5-90, rgba(11, 10, 19, 0.9));
+  --cyd-mano-borde: var(--color-cool-4, #302831);
+  flex: none;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  pointer-events: none;
+}
+
+.theme-light #cyd-panel-mano.cyd-panel-mano-app,
+#cyd-panel-mano.cyd-panel-mano-app.theme-light {
+  --cyd-mano-fondo: color-mix(in srgb, var(--color-light-1, #f3efe6) 94%, transparent);
+  --cyd-mano-borde: var(--color-light-5, #b5b3a4);
+}
+
+/* Panel desplegado: pegado al borde inferior, esquinas superiores redondeadas */
+#cyd-panel-mano .cyd-mano-dock {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: min(46vh, 30rem);
+  min-height: 0;
+  padding: 6px 8px 4px;
   overflow: hidden;
+  pointer-events: auto;
+  color: var(--cyd-texto);
+  font-family: var(--cyd-fuente-texto);
+  font-size: var(--font-size-14, 14px);
+  background: var(--cyd-mano-fondo);
+  border: 1px solid var(--cyd-mano-borde);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+}
+
+/* Oculto: solo la pestaña, centrada */
+#cyd-panel-mano.cyd-mano-oculto .cyd-mano-dock {
+  width: auto;
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.cartas-y-dados .window-content button.cyd-mano-asa {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 14px;
+  font-size: 0.85rem;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+}
+
+.cyd-mano-asa > i {
+  color: var(--cyd-azul);
+}
+
+.cyd-mano-asa-texto {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cyd-mano-asa-dato {
+  color: var(--cyd-texto-suave);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .cyd-mano-app {
   container: cyd-mano / inline-size;
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 6px;
-  height: 100%;
   min-height: 0;
 }
 
@@ -429,12 +499,39 @@
   flex: 0 0 auto;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 6px 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--cyd-oro-linea);
 }
 
 .cyd-mano-actor {
-  flex: 0 1 11rem;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
+  max-width: 18rem;
+}
+
+.cyd-mano-actor > select {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+/* (v0.24.1) Botón Personaje / invocación */
+.cartas-y-dados .window-content button.cyd-mano-vista {
+  flex: 0 0 auto;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.cartas-y-dados .window-content button.cyd-mano-vista i {
+  margin-right: 0;
+  color: var(--cyd-azul);
+}
+
+.cartas-y-dados .window-content button.cyd-mano-vista.cyd-activo {
+  border-color: var(--cyd-oro-linea);
 }
 
 .cartas-y-dados .window-content .cyd-mano-actor select {
@@ -444,6 +541,7 @@
 
 .cyd-mano-nombre {
   display: block;
+  min-width: 0;
   font-family: var(--cyd-fuente-titulo);
   font-size: 1.05rem;
   color: var(--cyd-texto);
@@ -487,11 +585,18 @@
   margin-left: auto;
 }
 
+.cyd-mano-nombre > i {
+  font-size: 0.85em;
+  color: var(--cyd-azul);
+}
+
 .cyd-mano-cuerpo {
   flex: 1 1 auto;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
+  padding-bottom: 2px;
 }
 
 /* Turno (columna estrecha) | cartas; una sola columna cuando el panel es estrecho */
@@ -586,7 +691,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .cyd-mano-pila-nombre {
+  .cyd-mano-pila-nombre,
+  .cyd-mano-vista-texto {
     display: none;
   }
 }
