@@ -115,34 +115,8 @@ export class HojaPersonajeActor extends VentanaDinamicaMixin(RetratoFichaMixin(H
       pilas.mazo && pilas.mano && pilas.enJuego && pilas.descarte && pilas.quemadas && pilas.trinkets
     );
 
-    // Cartas en la mano usando caracteristicasTotales (Base + Raza + Origen + Clase + Equipo).
-    // El nombre visible nunca muestra vacíos ni genéricos tipo "Unknown": usa un
-    // identificador descriptivo (tipo + palo + dado) como respaldo (v0.8.2).
-    const cartasEnMano = pilas.mano
-      ? (pilas.mano.cards?.contents ?? []).map(c => {
-          const esTrinket = c.type === "trinket";
-          // Los Trinkets (v0.8.4+) NO tienen palo, número ni tipoDado: solo Nivel.
-          // Nunca se accede a sistema.palo / sistema.tipoDado de un Trinket (protección de datos).
-          return {
-            id: c.id,
-            nombre: nombreVisibleCarta(c),
-            tipo: c.type,
-            esTrinket,
-            nivel: esTrinket ? Number(c.system?.nivel) || 1 : null,
-            palo: esTrinket ? null : c.system?.palo,
-            paloAbrev: esTrinket ? null : abreviadoPalo(c.system?.palo),
-            numero: esTrinket ? null : c.system?.numero,
-            tipoDado: esTrinket ? null : c.system?.tipoDado,
-            caracteristica: esTrinket ? null : c.system?.caracteristicaAsociada,
-            cantidadDados: esTrinket
-              ? null
-              : system.caracteristicasTotales?.[c.system?.caracteristicaAsociada] ?? 1,
-            // (v0.14.0) Las cartas MIST siempre se queman al usarse.
-            seQuema: Boolean(c.system?.seQuema) || c.system?.palo === "copas",
-            efecto: esTrinket ? c.system?.efectoAlJugar : c.system?.efecto
-          };
-        })
-      : [];
+    // Cartas en la mano (v0.24.0: compartido con el panel «Mano y Turno», `contextoCartasMano`).
+    const cartasEnMano = contextoCartasMano(actor);
 
     const todosLosTrinkets = actor.obtenerResumenTrinkets().map(t => {
       const tooltipHtml = `
@@ -739,53 +713,7 @@ export class HojaPersonajeActor extends VentanaDinamicaMixin(RetratoFichaMixin(H
   }
 
   static async #onRobarTrinket(event, target) {
-    const actor = this.document;
-    const { mano } = actor.system.pilasDocumentos;
-    const trinketsDisponibles = actor.obtenerResumenTrinkets().filter(t => t.estado === "disponible");
-
-    if (!mano || mano.cards.size === 0) {
-      ui.notifications.warn("Necesitas al menos 1 carta en tu mano para descartarla y robar un Trinket.");
-      return;
-    }
-    if (trinketsDisponibles.length === 0) {
-      ui.notifications.warn("No tienes Trinkets disponibles en reserva.");
-      return;
-    }
-
-    const preId = target.dataset.trinketId || "";
-    const opcionesMano = mano.cards.contents
-      .map(c => {
-        const etiqueta = c.type === "trinket"
-          ? `Trinket Nv. ${Number(c.system?.nivel) || 1}`
-          : `${abreviadoPalo(c.system.palo)} - ${c.system.tipoDado}`;
-        return `<option value="${c.id}">${nombreVisibleCarta(c)} (${etiqueta})</option>`;
-      })
-      .join("");
-    const opcionesTrinkets = trinketsDisponibles
-      .map(t => `<option value="${t.idOriginal}" ${t.idOriginal === preId ? "selected" : ""}>${t.nombre} (Nv. ${t.nivel})</option>`)
-      .join("");
-
-    const seleccion = await DialogV2.prompt({
-      ...opcionesDialogoSistema({ width: 460 }),
-      window: { title: "Robar Trinket por Descarte" },
-      content: `
-        <div class="form-group"><label>1. Carta de tu mano a descartar:</label><select name="cartaManoId">${opcionesMano}</select></div>
-        <div class="form-group"><label>2. Trinket a tomar:</label><select name="trinketId">${opcionesTrinkets}</select></div>
-      `,
-      ok: {
-        label: "Descartar y Robar",
-        callback: (event, button) => ({
-          cartaManoId: button.form.elements.cartaManoId.value,
-          trinketId: button.form.elements.trinketId.value
-        })
-      },
-      rejectClose: false
-    });
-
-    if (seleccion?.cartaManoId && seleccion?.trinketId) {
-      await actor.robarTrinketPorDescarte(seleccion.cartaManoId, seleccion.trinketId);
-      this.render();
-    }
+    if (await dialogoRobarTrinket(this.document, target.dataset.trinketId || "")) this.render();
   }
 
   static async #onRetirarTrinket(event, target) {
@@ -928,4 +856,94 @@ export class HojaPersonajeActor extends VentanaDinamicaMixin(RetratoFichaMixin(H
     await this.document.quemarCarta(cartaId);
     this.render();
   }
+}
+
+/**
+ * Diálogo «Robar Trinket por Descarte»: elige una carta de la mano a descartar y un Trinket
+ * disponible para llevarlo a la mano. Compartido por la ficha de PJ y (v0.24.0) el panel
+ * «Mano y Turno».
+ * @param {Actor} actor - Personaje con las pilas inicializadas.
+ * @param {string} [preId=""] - `idOriginal` del Trinket preseleccionado.
+ * @returns {Promise<boolean>} true si se robó el Trinket.
+ */
+export async function dialogoRobarTrinket(actor, preId = "") {
+  const { mano } = actor.system.pilasDocumentos;
+  const trinketsDisponibles = actor.obtenerResumenTrinkets().filter(t => t.estado === "disponible");
+
+  if (!mano || mano.cards.size === 0) {
+    ui.notifications.warn("Necesitas al menos 1 carta en tu mano para descartarla y robar un Trinket.");
+    return false;
+  }
+  if (trinketsDisponibles.length === 0) {
+    ui.notifications.warn("No tienes Trinkets disponibles en reserva.");
+    return false;
+  }
+
+  const opcionesMano = mano.cards.contents
+    .map(c => {
+      const etiqueta = c.type === "trinket"
+        ? `Trinket Nv. ${Number(c.system?.nivel) || 1}`
+        : `${abreviadoPalo(c.system.palo)} - ${c.system.tipoDado}`;
+      return `<option value="${c.id}">${nombreVisibleCarta(c)} (${etiqueta})</option>`;
+    })
+    .join("");
+  const opcionesTrinkets = trinketsDisponibles
+    .map(t => `<option value="${t.idOriginal}" ${t.idOriginal === preId ? "selected" : ""}>${t.nombre} (Nv. ${t.nivel})</option>`)
+    .join("");
+
+  const seleccion = await DialogV2.prompt({
+    ...opcionesDialogoSistema({ width: 460 }),
+    window: { title: "Robar Trinket por Descarte" },
+    content: `
+      <div class="form-group"><label>1. Carta de tu mano a descartar:</label><select name="cartaManoId">${opcionesMano}</select></div>
+      <div class="form-group"><label>2. Trinket a tomar:</label><select name="trinketId">${opcionesTrinkets}</select></div>
+    `,
+    ok: {
+      label: "Descartar y Robar",
+      callback: (event, button) => ({
+        cartaManoId: button.form.elements.cartaManoId.value,
+        trinketId: button.form.elements.trinketId.value
+      })
+    },
+    rejectClose: false
+  });
+
+  if (!seleccion?.cartaManoId || !seleccion?.trinketId) return false;
+  await actor.robarTrinketPorDescarte(seleccion.cartaManoId, seleccion.trinketId);
+  return true;
+}
+
+/**
+ * Datos de las cartas de la Mano de un Actor para las plantillas (ficha de PJ y, v0.24.0, panel
+ * «Mano y Turno»). Usa `caracteristicasTotales` (Base + Raza + Constelación + Clase + Equipo) para
+ * el nº de dados. El nombre visible nunca muestra vacíos ni genéricos tipo "Unknown" (v0.8.2).
+ * Los Trinkets (v0.8.4+) NO tienen palo, número ni tipoDado: solo Nivel.
+ * @param {Actor} actor
+ * @returns {object[]} Una entrada por carta de la Mano (vacío si no hay pilas).
+ */
+export function contextoCartasMano(actor) {
+  const system = actor.system;
+  const mano = system.pilasDocumentos?.mano;
+  if (!mano) return [];
+  return (mano.cards?.contents ?? []).map(c => {
+    const esTrinket = c.type === "trinket";
+    return {
+      id: c.id,
+      nombre: nombreVisibleCarta(c),
+      tipo: c.type,
+      esTrinket,
+      nivel: esTrinket ? Number(c.system?.nivel) || 1 : null,
+      palo: esTrinket ? null : c.system?.palo,
+      paloAbrev: esTrinket ? null : abreviadoPalo(c.system?.palo),
+      numero: esTrinket ? null : c.system?.numero,
+      tipoDado: esTrinket ? null : c.system?.tipoDado,
+      caracteristica: esTrinket ? null : c.system?.caracteristicaAsociada,
+      cantidadDados: esTrinket
+        ? null
+        : system.caracteristicasTotales?.[c.system?.caracteristicaAsociada] ?? 1,
+      // (v0.14.0) Las cartas MIST siempre se queman al usarse.
+      seQuema: Boolean(c.system?.seQuema) || c.system?.palo === "copas",
+      efecto: esTrinket ? c.system?.efectoAlJugar : c.system?.efecto
+    };
+  });
 }

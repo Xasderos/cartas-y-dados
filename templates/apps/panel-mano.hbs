@@ -1,0 +1,125 @@
+{{!--
+  (v0.24.0) Panel «Mano y Turno» (`PanelManoApp`, module/applications/panel-mano.mjs).
+  Barra superior siempre visible: Personaje (selector si hay varios), Salud, Defensa, Mano,
+  Agotamiento, enlaces a las 6 pilas y botones de ficha y plegar. Desplegado: panel de Turno
+  (parcial `cyd-panel-turno`, el mismo que la ficha) | Trinkets En Juego y la Mano.
+--}}
+<div class="cyd-mano-app">
+  <header class="cyd-mano-barra">
+    <div class="cyd-mano-actor">
+      {{#if selectorActores}}
+        <select name="cydPanelManoActor" aria-label="Personaje mostrado" data-tooltip="Personaje mostrado (también cambia al controlar su Token)">
+          {{#each selectorActores as |opcion|}}
+            <option value="{{opcion.id}}" {{#if opcion.seleccionado}}selected{{/if}}>{{opcion.nombre}}</option>
+          {{/each}}
+        </select>
+      {{else if actor}}
+        <strong class="cyd-mano-nombre" data-tooltip="{{actor.name}}">{{actor.name}}</strong>
+      {{/if}}
+    </div>
+
+    {{#if actor}}
+      <div class="cyd-mano-recursos">
+        <span class="cyd-turno-indicador cyd-mano-salud" data-tooltip="Salud: {{barraSalud.valor}} / {{barraSalud.maximo}} ({{barraSalud.porcentaje}} %)">
+          <i class="fa-solid fa-heart-pulse"></i>
+          <strong>{{system.salud.value}}/{{system.salud.maxTotal}}</strong>
+          <meter class="cyd-barra-salud {{barraSalud.estado}}" min="0" max="{{barraSalud.maximo}}" value="{{barraSalud.valor}}" aria-label="Salud"></meter>
+        </span>
+        <span class="cyd-turno-indicador" data-tooltip="Defensa Total">
+          <i class="fa-solid fa-shield-halved"></i> <strong>{{system.defensaTotal}}</strong>
+        </span>
+        <span class="cyd-turno-indicador" data-tooltip="Cartas en la Mano / Mano Máx.">
+          <i class="fa-solid fa-hand"></i> <strong>{{manoActual}}/{{system.limiteMano}}</strong>
+        </span>
+        <span class="cyd-turno-indicador{{#if agotamiento}} cyd-bloqueado{{/if}}" data-tooltip="Agotamiento: {{agotamiento}} de 8{{#if agotamientoEfectos}}. Efectos: {{agotamientoEfectos}}{{/if}}">
+          <i class="fa-solid fa-hourglass-half"></i> <strong>{{agotamiento}}</strong>
+        </span>
+      </div>
+
+      {{#if pilasPanel.length}}
+        <div class="cyd-mano-pilas">
+          {{#each pilasPanel as |pila|}}
+            <span class="cyd-chip-pila" data-action="abrirPila" data-pila="{{pila.clave}}" data-tooltip="Abrir {{pila.nombre}}">
+              <i class="fa-solid {{pila.icono}}"></i> <span class="cyd-mano-pila-nombre">{{pila.nombre}}</span> <strong>{{pila.cantidad}}</strong>
+            </span>
+          {{/each}}
+        </div>
+      {{/if}}
+    {{/if}}
+
+    <div class="cyd-mano-controles">
+      {{#if actor}}
+        <button type="button" class="cyd-btn-icono" data-action="abrirFicha" data-tooltip="Abrir la ficha completa" aria-label="Abrir la ficha completa"><i class="fa-solid fa-id-card"></i></button>
+      {{/if}}
+      <button type="button" class="cyd-btn-icono" data-action="plegarPanel" data-tooltip="{{#if plegado}}Desplegar: turno y mano{{else}}Plegar: solo esta barra{{/if}}" aria-label="{{#if plegado}}Desplegar{{else}}Plegar{{/if}}">
+        <i class="fa-solid {{#if plegado}}fa-chevron-up{{else}}fa-chevron-down{{/if}}"></i>
+      </button>
+    </div>
+  </header>
+
+  {{#unless plegado}}
+    <main class="cyd-mano-cuerpo">
+      {{#unless actor}}
+        <p class="cyd-texto-vacio">No tienes ningún Personaje propio. Pide al Master que te asigne uno.</p>
+      {{else unless pilasInicializadas}}
+        <p class="cyd-texto-vacio">Este Personaje aún no tiene sus pilas de cartas. Ábrelo y usa el «Asistente de Clase».</p>
+      {{else}}
+        <div class="cyd-mano-columnas">
+          {{> cyd-panel-turno}}
+
+          <section class="cyd-mano-zona-cartas">
+            {{#if trinketsEnJuego.length}}
+              <div class="cyd-mano-trinkets">
+                <span class="cyd-subtitulo-panel"><i class="fa-solid fa-circle-dot"></i> En Juego</span>
+                {{#each trinketsEnJuego as |trinket|}}
+                  <div class="cyd-pildora-trinket cyd-estado-enJuego" data-tooltip="{{trinket.tooltipHtml}}" data-tooltip-class="cyd-tooltip">
+                    <span class="cyd-pildora-nombre">{{trinket.nombre}}</span>
+                    <span class="cyd-nivel">Nv. {{trinket.nivel}}</span>
+                    <button type="button" class="cyd-btn-mini cyd-btn-icono" data-action="retirarTrinket" data-trinket-id="{{trinket.idEnPilaActual}}" data-quemar="false" data-tooltip="Enviar al Descarte" aria-label="Enviar al Descarte"><i class="fa-solid fa-box-archive"></i></button>
+                    <button type="button" class="cyd-btn-mini cyd-btn-icono cyd-peligro" data-action="retirarTrinket" data-trinket-id="{{trinket.idEnPilaActual}}" data-quemar="true" data-tooltip="Quemar Trinket" aria-label="Quemar Trinket"><i class="fa-solid fa-fire"></i></button>
+                  </div>
+                {{/each}}
+              </div>
+            {{/if}}
+
+            {{#if cartasEnMano.length}}
+              <div class="cyd-mano-cartas">
+                {{#each cartasEnMano as |carta|}}
+                  <article class="cyd-carta-item cyd-mano-carta {{#if carta.esTrinket}}cyd-carta-trinket{{else}}cyd-palo-{{carta.palo}}{{/if}}">
+                    <div class="cyd-mano-carta-info" {{#if carta.efecto}}data-tooltip="{{carta.efecto}}" data-tooltip-class="cyd-tooltip"{{/if}}>
+                      <header class="cyd-carta-cabecera">
+                        <span class="cyd-carta-titulo" data-tooltip="{{carta.nombre}}">{{carta.nombre}}</span>
+                        {{#if carta.esTrinket}}
+                          <span class="cyd-carta-dado cyd-tag-nivel">Nv. {{carta.nivel}}</span>
+                        {{else}}
+                          <span class="cyd-carta-dado">{{carta.cantidadDados}}{{carta.tipoDado}}</span>
+                        {{/if}}
+                      </header>
+                      <div class="cyd-carta-subtitulo">
+                        {{#if carta.esTrinket}}
+                          <span><i class="fa-solid fa-gem"></i> Trinket</span>
+                        {{else}}
+                          <span><strong>{{carta.paloAbrev}}</strong></span>
+                          {{#if carta.seQuema}}<span class="cyd-se-quema"><i class="fa-solid fa-fire"></i> Se quema</span>{{/if}}
+                        {{/if}}
+                        {{#if carta.efecto}}<i class="fa-solid fa-circle-info cyd-mano-info" aria-hidden="true"></i>{{/if}}
+                      </div>
+                    </div>
+                    <footer class="cyd-mano-carta-acciones">
+                      <button type="button" class="cyd-btn-jugar" data-action="jugarCarta" data-carta-id="{{carta.id}}" data-modo="usar" data-tooltip="Usar: elegir la acción (apuntar, potenciar, reacción...) y tirar"><i class="fa-solid fa-dice-d20"></i> Usar</button>
+                      <button type="button" class="cyd-btn-jugar-quemar" data-action="jugarCarta" data-carta-id="{{carta.id}}" data-modo="usar-y-quemar" data-tooltip="Usar la carta y quemarla después" aria-label="Usar y Quemar"><i class="fa-solid fa-fire-flame-curved"></i></button>
+                      <button type="button" class="cyd-btn-descartar" data-action="descartarCarta" data-carta-id="{{carta.id}}" data-tooltip="Descartar sin tirar (se anuncia en el chat)" aria-label="Descartar"><i class="fa-solid fa-box-archive"></i></button>
+                      <button type="button" class="cyd-btn-quemar" data-action="quemarCarta" data-carta-id="{{carta.id}}" data-tooltip="Quemar sin tirar (se anuncia en el chat)" aria-label="Quemar"><i class="fa-solid fa-fire"></i></button>
+                    </footer>
+                  </article>
+                {{/each}}
+              </div>
+            {{else}}
+              <p class="cyd-texto-vacio">Mano vacía. Pulsa «Robar» en el panel Turno.</p>
+            {{/if}}
+          </section>
+        </div>
+      {{/unless}}
+    </main>
+  {{/unless}}
+</div>

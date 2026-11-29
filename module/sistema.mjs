@@ -20,6 +20,7 @@ import { HojaPersonajeActor } from "./applications/actor-sheet.mjs";
 import { HojaItemSistema } from "./applications/item-sheet.mjs";
 import { HojaCartaSistema } from "./applications/card-sheet.mjs";
 import { PanelMasterApp } from "./applications/gm-panel.mjs";
+import { PanelManoApp, registrarPanelMano } from "./applications/panel-mano.mjs";
 import { HojaPnjActor } from "./applications/npc-sheet.mjs";
 import { personalizarBannerPausa } from "./applications/game-pause.mjs";
 import { opcionesDialogoSistema, registrarReajusteEnResize } from "./applications/ventana-dinamica.mjs";
@@ -67,6 +68,8 @@ Hooks.once("init", () => {
   // (v0.23.0) Movimiento en combate y reacciones enlazadas a los ataques.
   registrarSeguimientoMovimiento();
   registrarHooksReacciones();
+  // (v0.24.0) Panel «Mano y Turno»: ajustes de cliente, atajo, botón de Token y refresco.
+  registrarPanelMano();
 
   CONFIG.Actor.documentClass = SistemaActor;
   CONFIG.Combat.documentClass = SistemaCombat;
@@ -84,7 +87,8 @@ Hooks.once("init", () => {
 
   // Exponer API global para acceso rápido o macros
   game.cartasYDados = {
-    abrirPanelMaster: () => PanelMasterApp.mostrar()
+    abrirPanelMaster: () => PanelMasterApp.mostrar(),
+    abrirPanelMano: () => PanelManoApp.mostrar() // (v0.24.0)
   };
 
   Object.assign(CONFIG.Actor.dataModels, {
