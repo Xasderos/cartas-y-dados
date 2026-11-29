@@ -129,9 +129,10 @@
 }
 
 /* ======================================================================== */
-/*  PANEL DE TURNO (v0.23.0): barra lateral de PJ y PNJ                     */
-/*  Estado (acciones, reacción, movimiento) y controles de turno en una     */
-/*  columna; con la ficha estrecha (< 640px) los botones se abren en fila.  */
+/*  PANEL DE TURNO (v0.23.0; v0.23.1 compacto)                              */
+/*  Indicadores de icono + valor (explicación en el tooltip) y cuadrícula   */
+/*  sencilla de botones con la rejilla adaptable. PJ: barra lateral. PNJ:   */
+/*  embebido en «Mazo de Jefe» (`.cyd-turno-embebido`, sin marco propio).   */
 /* ======================================================================== */
 
 .cyd-panel-turno {
@@ -145,49 +146,109 @@
   min-width: 0;
 }
 
+.cyd-panel-turno.cyd-turno-embebido {
+  padding: 0;
+  background: none;
+  border: none;
+}
+
 .cyd-panel-turno .cyd-cabecera-seccion h3 {
   font-size: 0.85rem;
   overflow-wrap: anywhere;
 }
 
-.cyd-turno-estado {
+/* Indicadores: celdas iguales que se reparten el ancho */
+.cyd-turno-indicadores {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 3px;
 }
 
-.cyd-turno-estado .cyd-chip-estado {
-  flex: 1 1 100%;
+.cyd-turno-indicador {
+  display: inline-flex;
+  flex: 1 1 3.2rem;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   min-width: 0;
-  padding: 2px 6px;
-  font-size: 0.75rem;
-  overflow-wrap: anywhere;
+  min-height: 24px;
+  padding: 1px 4px;
+  font-size: 0.78rem;
+  line-height: 1.1;
+  color: var(--cyd-texto-suave);
+  background: var(--cyd-fondo-hundido);
+  border: 1px solid var(--cyd-borde-suave);
+  border-radius: var(--cyd-radio);
+  white-space: nowrap;
+  user-select: none;
 }
 
+.cyd-turno-indicador > i {
+  color: var(--cyd-azul);
+}
+
+.cyd-turno-indicador strong {
+  color: var(--cyd-texto);
+  font-variant-numeric: tabular-nums;
+}
+
+.cyd-turno-indicador small {
+  color: var(--cyd-texto-tenue);
+}
+
+.cyd-turno-indicador .cyd-turno-marca {
+  font-size: 0.7rem;
+}
+
+.cyd-turno-indicador.cyd-activo {
+  color: var(--cyd-texto);
+  border-color: var(--cyd-oro-linea);
+}
+
+.cyd-turno-indicador.cyd-disponible .cyd-turno-marca {
+  color: var(--cyd-exito);
+}
+
+.cyd-turno-indicador.cyd-bloqueado > i {
+  color: var(--color-level-warning, #ee9b3a);
+}
+
+.cyd-turno-indicador[data-action] {
+  cursor: pointer;
+}
+
+.cyd-turno-indicador[data-action]:hover {
+  background: var(--cyd-tinte-hover);
+}
+
+/* Botones: rejilla adaptable (2 columnas en la barra lateral, 3 embebido) */
 .cyd-turno-botones {
-  --cyd-cols: 1;
-  --cyd-col-min: 8rem;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--cyd-col-min)), 1fr));
-  gap: 4px;
+  --cyd-cols: 2;
+  --cyd-col-min: 4.5rem;
+  --cyd-gap: 3px;
+}
+
+.cyd-turno-embebido .cyd-turno-botones {
+  --cyd-cols: 3;
+  --cyd-col-min: 6.5rem;
 }
 
 .cartas-y-dados .window-content .cyd-turno-botones button {
   width: 100%;
-  height: auto;
-  min-height: 26px;
-  padding: 2px 6px;
-  font-size: 0.78rem;
-  line-height: 1.2;
-  white-space: normal;
+  height: 24px;
+  min-width: 0;
+  padding: 0 4px;
+  font-size: 0.76rem;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cartas-y-dados .window-content .cyd-turno-botones button i {
   color: var(--cyd-azul);
 }
 
-@container cyd-hoja (max-width: 640px) {
-  .cyd-turno-estado .cyd-chip-estado {
-    flex: 0 1 auto;
-  }
+.cartas-y-dados .window-content .cyd-turno-botones button.cyd-turno-destacado {
+  border-color: var(--cyd-oro-linea);
 }

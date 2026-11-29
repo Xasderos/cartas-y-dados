@@ -16,6 +16,7 @@
 :where(.cyd-recursos-barra,
 .cyd-trasfondo-barra,
 .cyd-acciones-turno,
+.cyd-turno-botones,
 .cyd-dos-columnas,
 .cyd-caracteristicas-grid) {
   --cyd-cols: 4;

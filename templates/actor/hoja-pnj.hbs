@@ -208,8 +208,6 @@
         </div>
       </section>
 
-      {{!-- (v0.23.0) Panel de Turno: acciones, reacción, movimiento y controles de turno --}}
-      {{> cyd-panel-turno}}
     </aside>
 
     {{!-- COLUMNA DERECHA: AGOTAMIENTO, MAZO DE JEFE ================= --}}
@@ -283,7 +281,9 @@
           <h3><i class="fa-solid fa-layer-group"></i> Mazo de Jefe</h3>
         </div>
 
-        {{!-- (v0.23.0) Controles de turno y estado de acciones: panel «Turno» de la barra lateral --}}
+        {{!-- (v0.23.1) Controles de turno y estado de acciones (seguimiento de combate de v0.23.0)
+             de vuelta en su posición anterior, dentro del Mazo de Jefe --}}
+        {{> cyd-panel-turno embebido=true}}
         <div class="cyd-resumen-pilas">
           <span class="cyd-chip-pila" data-action="abrirPila" data-pila="mazo" data-tooltip="Abrir Mazo del Jefe">
             <i class="fa-solid fa-layer-group"></i> Mazo <strong>{{contadoresPilas.mazoDisponibles}}/{{contadoresPilas.mazoTotal}}</strong>
@@ -339,8 +339,16 @@
             {{/each}}
           </div>
         {{else}}
-          <p class="cyd-texto-vacio">Mano vacía. Pulsa "Robar Turno" para robar cartas.</p>
+          <p class="cyd-texto-vacio">Mano vacía. Pulsa "Robar" para robar cartas.</p>
         {{/if}}
+      </section>
+    {{else}}
+      {{!-- (v0.23.1) PNJ sin Mazo de Jefe: seguimiento del turno y descanso en el mismo lugar --}}
+      <section class="cyd-panel-controles">
+        <div class="cyd-cabecera-seccion">
+          <h3><i class="fa-solid fa-hourglass-start"></i> Turno</h3>
+        </div>
+        {{> cyd-panel-turno embebido=true}}
       </section>
     {{/if}}
 

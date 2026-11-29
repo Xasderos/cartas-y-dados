@@ -3054,7 +3054,7 @@ export class SistemaActor extends Actor {
     if (carta?.type !== "accion") return "";
     // (v0.23.0) No se puede volver a guardar la carta que acaba de estar sobre el abalorio.
     if (this._esUltimaCartaVisto(carta.getFlag("cartas-y-dados", "sourceCardId") ?? "", nombreVisibleCarta(carta))) {
-      return '<p class="cyd-nota-visto"><small><i class="fa-solid fa-eye-low-vision"></i> «Visto» no disponible: esta carta ya estuvo guardada sobre el abalorio.</small></p>';
+      return '<p class="cyd-nota-visto"><small><i class="fa-solid fa-eye-low-vision"></i> «Visto» no disponible en esta acción: es la acción sustituta de «No visto».</small></p>';
     }
     return `
       <button type="button" class="cyd-btn-visto" data-actor-uuid="${this.uuid}"
@@ -3075,7 +3075,7 @@ export class SistemaActor extends Actor {
     const { descarte, quemadas } = this.system.pilasDocumentos ?? {};
     if (!descarte || !quemadas) return false;
     if (this._esUltimaCartaVisto(sourceId, nombre)) {
-      ui.notifications.warn("No puedes volver a guardar sobre «Visto y No visto» la misma carta que tenías guardada antes.");
+      ui.notifications.warn("No puedes volver a guardar sobre «Visto y No visto» la carta de la acción que sustituyó con «No visto».");
       return false;
     }
     if (this.cartaVisto()) {
@@ -3103,10 +3103,6 @@ export class SistemaActor extends Actor {
     delete datos._id;
     await this.setFlag("cartas-y-dados", "cartaVisto", {
       datos, nombre: nombreVisibleCarta(carta), palo: carta.system.palo ?? "", tipoDado: carta.system.tipoDado ?? ""
-    });
-    // (v0.23.0) Recuerda la carta para no poder guardarla de nuevo (hasta el fin de escena o el descanso).
-    await this.setFlag("cartas-y-dados", "ultimaCartaVisto", {
-      sourceId: carta.getFlag("cartas-y-dados", "sourceCardId") ?? "", nombre: nombreVisibleCarta(carta)
     });
     await pila.deleteEmbeddedDocuments("Card", [carta.id]);
     this.prepareData();
@@ -3137,8 +3133,18 @@ export class SistemaActor extends Actor {
     }
     const [enMano] = await mano.createEmbeddedDocuments("Card", [this._normalizarPayloadCarta(foundry.utils.deepClone(guardada.datos))]);
     await this.unsetFlag("cartas-y-dados", "cartaVisto");
+    // (v0.23.1) La acción sustituta no puede volver a guardar su carta con «Visto» (evita el uso
+    // cíclico). La restricción dura solo esta acción: se retira al terminar el diálogo.
+    await this.setFlag("cartas-y-dados", "ultimaCartaVisto", {
+      sourceId: guardada.datos?.flags?.["cartas-y-dados"]?.sourceCardId ?? "", nombre: guardada.nombre
+    });
     this.prepareData();
-    const hecho = enMano ? await abrirDialogoAccion(this, enMano.id) : false;
+    let hecho = false;
+    try {
+      hecho = enMano ? await abrirDialogoAccion(this, enMano.id) : false;
+    } finally {
+      await this.unsetFlag("cartas-y-dados", "ultimaCartaVisto");
+    }
     if (!hecho) {
       // Cancelado: la carta vuelve a estar sobre el abalorio.
       const sigue = mano.cards.get(enMano?.id);
@@ -3159,8 +3165,9 @@ export class SistemaActor extends Actor {
   }
 
   /**
-   * (v0.23.0) La carta es la última que estuvo guardada sobre «Visto y No visto» (no puede volver a
-   * guardarse). Compara por `sourceCardId` o, si la carta no tiene, por nombre visible.
+   * (v0.23.0) La carta es la de la acción sustituta de «No visto» en curso (no puede volver a
+   * guardarse en esa acción; v0.23.1: solo durante esa acción). Compara por `sourceCardId` o, si la
+   * carta no tiene, por nombre visible.
    * @param {string} sourceId
    * @param {string} nombre
    * @returns {boolean}

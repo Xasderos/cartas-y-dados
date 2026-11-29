@@ -1,70 +1,91 @@
 {{!--
-  (v0.23.0) Panel de Turno compacto de la barra lateral (PJ y PNJ), parcial `cyd-panel-turno`.
-  Estado del combate, acciones / reacción / movimiento usados en el turno y controles de turno.
+  (v0.23.0) Panel de Turno, parcial `cyd-panel-turno`.
+  (v0.23.1) Más compacto: indicadores de icono + valor (la explicación va en `data-tooltip`) y
+  controles en una cuadrícula sencilla de botones con etiquetas cortas.
+  PJ: barra lateral, con cabecera «Turno». PNJ: `{{> cyd-panel-turno embebido=true}}` dentro de la
+  sección «Mazo de Jefe» (su posición anterior a v0.23.0), sin cabecera propia.
   Contexto: `estadoAcciones` (SistemaActor#contextoAcciones), `esPropietario`, `turnoPanel`
-  ({conPilas, conTrinkets, etiquetaRobar}).
+  ({conPilas, conTrinkets, conDescanso, etiquetaRobar}), `embebido` (opcional).
 --}}
-<section class="cyd-panel-turno">
-  <div class="cyd-cabecera-seccion">
-    <h3><i class="fa-solid {{#if estadoAcciones.enCombate}}fa-khanda{{else}}fa-person-walking{{/if}}"></i> Turno · {{#if estadoAcciones.enCombate}}En combate{{else}}Fuera de combate{{/if}}</h3>
-  </div>
+<section class="cyd-panel-turno{{#if embebido}} cyd-turno-embebido{{/if}}">
+  {{#unless embebido}}
+    <div class="cyd-cabecera-seccion">
+      <h3><i class="fa-solid fa-hourglass-start"></i> Turno</h3>
+    </div>
+  {{/unless}}
 
-  <div class="cyd-turno-estado">
+  {{!-- Indicadores: modo, acciones, reacción, movimiento y mini turno --}}
+  <div class="cyd-turno-indicadores">
+    <span class="cyd-turno-indicador{{#if estadoAcciones.enCombate}} cyd-activo{{/if}}"
+          data-tooltip="{{#if estadoAcciones.enCombate}}En combate: usa las cartas de tu mano; robas al inicio de tu turno{{else}}Fuera de combate: roba el doble de tu Mano Máx. para cada acción{{/if}}">
+      <i class="fa-solid {{#if estadoAcciones.enCombate}}fa-khanda{{else}}fa-person-walking{{/if}}"></i>
+      <span>{{#if estadoAcciones.enCombate}}Combate{{else}}Libre{{/if}}</span>
+    </span>
+
     {{#if estadoAcciones.enCombate}}
-      <span class="cyd-chip-estado{{#if estadoAcciones.turno.accionesAgotadas}} cyd-bloqueado{{else}} cyd-activo{{/if}}"
+      <span class="cyd-turno-indicador{{#if estadoAcciones.turno.accionesAgotadas}} cyd-bloqueado{{/if}}"
             {{#if (and esPropietario estadoAcciones.turno.acciones)}}data-action="restablecerTurno" data-parte="acciones"{{/if}}
-            data-tooltip="Acciones de este turno (ajuste del mundo «Acciones por turno»). Las reacciones, las acciones adicionales y las habilidades que no gastan acción no cuentan. Se recuperan al inicio de tu turno{{#if estadoAcciones.turno.acciones}}. Clic para reiniciarlas (excepción){{/if}}">
-        <i class="fa-solid fa-hand-fist"></i> Acciones <strong>{{estadoAcciones.turno.acciones}}/{{estadoAcciones.turno.accionesMax}}</strong>
+            data-tooltip="Acciones de este turno: {{estadoAcciones.turno.acciones}} de {{estadoAcciones.turno.accionesMax}} (ajuste del mundo «Acciones por turno»). Las reacciones, las acciones adicionales y las habilidades que no gastan acción no cuentan. Se recuperan al inicio de tu turno{{#if (and esPropietario estadoAcciones.turno.acciones)}}. Clic para reiniciarlas (excepción){{/if}}">
+        <i class="fa-solid fa-hand-fist"></i>
+        <strong>{{estadoAcciones.turno.acciones}}/{{estadoAcciones.turno.accionesMax}}</strong>
       </span>
     {{/if}}
+
     {{#if estadoAcciones.sinReacciones}}
-      <span class="cyd-chip-estado cyd-bloqueado" data-tooltip="Agotamiento 4+: no puede realizar reacciones (solo como excepción)"><i class="fa-solid fa-ban"></i> Sin reacciones</span>
+      <span class="cyd-turno-indicador cyd-bloqueado" data-tooltip="Sin reacciones: Agotamiento 4+ (solo como excepción)">
+        <i class="fa-solid fa-bolt"></i> <i class="fa-solid fa-ban cyd-turno-marca"></i>
+      </span>
     {{else if estadoAcciones.reaccionUsada}}
-      <span class="cyd-chip-estado cyd-bloqueado" {{#if esPropietario}}data-action="restablecerReaccion"{{/if}} data-tooltip="Reacción usada: se recupera al inicio de tu turno. Clic para recuperarla ahora (excepción)"><i class="fa-solid fa-bolt"></i> Reacción usada</span>
+      <span class="cyd-turno-indicador cyd-bloqueado" {{#if esPropietario}}data-action="restablecerReaccion"{{/if}}
+            data-tooltip="Reacción usada: se recupera al inicio de tu turno{{#if esPropietario}}. Clic para recuperarla ahora (excepción){{/if}}">
+        <i class="fa-solid fa-bolt"></i> <i class="fa-solid fa-xmark cyd-turno-marca"></i>
+      </span>
     {{else}}
-      <span class="cyd-chip-estado" data-tooltip="Puedes realizar una reacción hasta que vuelva a ser tu turno"><i class="fa-solid fa-bolt"></i> Reacción disponible</span>
-    {{/if}}
-    {{#if estadoAcciones.enCombate}}
-      <span class="cyd-chip-estado{{#if estadoAcciones.turno.movimientoExcedido}} cyd-bloqueado{{else if estadoAcciones.turno.movimiento}} cyd-activo{{/if}}"
-            {{#if (and esPropietario estadoAcciones.turno.movimiento)}}data-action="restablecerTurno" data-parte="movimiento"{{/if}}
-            data-tooltip="Metros movidos este turno (se mide al mover el Token){{#if estadoAcciones.turno.correr}}. Ha corrido: movimiento × 2{{/if}}{{#if estadoAcciones.turno.movimiento}}. Clic para reiniciarlo (excepción){{/if}}">
-        <i class="fa-solid fa-shoe-prints"></i> Mov. <strong>{{estadoAcciones.turno.movimiento}}/{{estadoAcciones.turno.movimientoMax}} m</strong>{{#if estadoAcciones.turno.correr}} <i class="fa-solid fa-person-running"></i>{{/if}}
+      <span class="cyd-turno-indicador cyd-disponible" data-tooltip="Reacción disponible: puedes realizar una reacción hasta que vuelva a ser tu turno">
+        <i class="fa-solid fa-bolt"></i> <i class="fa-solid fa-check cyd-turno-marca"></i>
       </span>
     {{/if}}
+
+    {{#if estadoAcciones.enCombate}}
+      <span class="cyd-turno-indicador{{#if estadoAcciones.turno.movimientoExcedido}} cyd-bloqueado{{else if estadoAcciones.turno.movimiento}} cyd-activo{{/if}}"
+            {{#if (and esPropietario estadoAcciones.turno.movimiento)}}data-action="restablecerTurno" data-parte="movimiento"{{/if}}
+            data-tooltip="Movimiento del turno: {{estadoAcciones.turno.movimiento}} de {{estadoAcciones.turno.movimientoMax}} m (se mide al mover el Token){{#if estadoAcciones.turno.correr}}. Ha corrido: movimiento × 2{{/if}}{{#if estadoAcciones.turno.movimientoExcedido}}. Supera su Movimiento{{/if}}{{#if (and esPropietario estadoAcciones.turno.movimiento)}}. Clic para reiniciarlo (excepción){{/if}}">
+        <i class="fa-solid {{#if estadoAcciones.turno.correr}}fa-person-running{{else}}fa-shoe-prints{{/if}}"></i>
+        <strong>{{estadoAcciones.turno.movimiento}}/{{estadoAcciones.turno.movimientoMax}}</strong><small>m</small>
+      </span>
+    {{/if}}
+
     {{#if estadoAcciones.miniTurno}}
-      <span class="cyd-chip-estado cyd-activo" data-tooltip="Cada mano robada (tantas cartas como tu Mano Máx.) equivale a un turno de tiempo">
-        <i class="fa-solid fa-stopwatch"></i> {{#if estadoAcciones.miniTurno.esReaccion}}Reacción{{else}}Acción{{/if}} · {{estadoAcciones.miniTurno.manos}} manos
+      <span class="cyd-turno-indicador cyd-activo" data-tooltip="{{#if estadoAcciones.miniTurno.esReaccion}}Reacción{{else}}Acción{{/if}} fuera de combate en curso: {{estadoAcciones.miniTurno.manos}} mano(s) robada(s). Cada mano (tantas cartas como tu Mano Máx.) equivale a un turno de tiempo">
+        <i class="fa-solid fa-stopwatch"></i> <strong>{{estadoAcciones.miniTurno.manos}}</strong>
       </span>
     {{/if}}
   </div>
 
+  {{!-- Controles: cuadrícula de botones (descripción en el tooltip) --}}
   {{#if (and esPropietario turnoPanel.conPilas)}}
     <div class="cyd-turno-botones">
-      <button type="button" data-action="robarTurno" data-tooltip="Roba hasta tu Mano Máx. al empezar tu turno"><i class="fa-solid fa-clone"></i> {{turnoPanel.etiquetaRobar}}</button>
+      <button type="button" data-action="robarTurno" data-tooltip="{{turnoPanel.etiquetaRobar}}: roba hasta tu Mano Máx. al empezar tu turno"><i class="fa-solid fa-clone"></i> Robar</button>
       {{#if turnoPanel.conTrinkets}}
-        <button type="button" data-action="robarTrinket" data-tooltip="Lleva un Trinket a la mano descartando una carta"><i class="fa-solid fa-gem"></i> Robar Trinket</button>
+        <button type="button" data-action="robarTrinket" data-tooltip="Robar Trinket: lleva un Trinket a la mano descartando una carta"><i class="fa-solid fa-gem"></i> Trinket</button>
       {{/if}}
-      <button type="button" data-action="finCombate" data-tooltip="Mano, Descarte y En Juego vuelven a sus mazos"><i class="fa-solid fa-rotate"></i> Fin de Combate</button>
-      <button type="button" data-action="descansar" data-tooltip="Todo vuelve a los mazos (también las Quemadas) y recuperas la Salud"><i class="fa-solid fa-campground"></i> Descansar</button>
-    </div>
-    <div class="cyd-turno-botones">
+      <button type="button" data-action="finCombate" data-tooltip="Fin de Combate: Mano, Descarte y En Juego vuelven a sus mazos"><i class="fa-solid fa-rotate"></i> Fin</button>
+      <button type="button" data-action="descansar" data-tooltip="Descansar: todo vuelve a los mazos (también las Quemadas) y recuperas la Salud"><i class="fa-solid fa-campground"></i> Descanso</button>
       {{#if estadoAcciones.miniTurno}}
         {{#if estadoAcciones.miniTurno.esReaccion}}
-          <span class="cyd-chip-estado cyd-bloqueado" data-tooltip="Una reacción fuera de combate solo roba una mano: si no tienes la carta adecuada, falla"><i class="fa-solid fa-ban"></i> Sin más robos</span>
+          <button type="button" disabled data-tooltip="Sin más robos: una reacción fuera de combate solo roba una mano; si no tienes la carta adecuada, falla"><i class="fa-solid fa-ban"></i> Otra mano</button>
         {{else}}
-          <button type="button" data-action="otraManoMiniTurno" data-tooltip="Roba tantas cartas como tu Mano Máx.: la acción tarda un turno más"><i class="fa-solid fa-clone"></i> Robar otra mano</button>
+          <button type="button" data-action="otraManoMiniTurno" data-tooltip="Robar otra mano: roba tantas cartas como tu Mano Máx.; la acción tarda un turno más"><i class="fa-solid fa-clone"></i> Otra mano</button>
         {{/if}}
-        <button type="button" data-action="terminarMiniTurno" data-tooltip="{{#if estadoAcciones.miniTurno.esReaccion}}Termina la reacción; si no has usado ninguna carta, falla{{else}}Termina la acción y decide qué hacer con las cartas que quedan en la mano{{/if}}"><i class="fa-solid fa-hourglass-end"></i> {{#if estadoAcciones.miniTurno.esReaccion}}Terminar reacción{{else}}Terminar acción{{/if}}</button>
+        <button type="button" class="cyd-turno-destacado" data-action="terminarMiniTurno" data-tooltip="{{#if estadoAcciones.miniTurno.esReaccion}}Terminar reacción: si no has usado ninguna carta, falla{{else}}Terminar acción: decide qué hacer con las cartas que quedan en la mano{{/if}}"><i class="fa-solid fa-hourglass-end"></i> Terminar</button>
       {{else}}
-        <button type="button" data-action="accionFueraCombate" data-reaccion="false" data-tooltip="Roba {{estadoAcciones.cartasMiniTurno}} cartas (el doble de tu Mano Máx.) y elige con cuál actuar"><i class="fa-solid fa-stopwatch"></i> Acción fuera de combate</button>
-        <button type="button" data-action="accionFueraCombate" data-reaccion="true" data-tooltip="Roba {{estadoAcciones.cartasMiniTurno}} cartas una sola vez, cuando quien inició la acción ya ha elegido su carta. Si no tienes la carta adecuada, la reacción falla"><i class="fa-solid fa-bolt"></i> Reacción fuera de combate</button>
+        <button type="button" data-action="accionFueraCombate" data-reaccion="false" data-tooltip="Acción fuera de combate: roba {{estadoAcciones.cartasMiniTurno}} cartas (el doble de tu Mano Máx.) y elige con cuál actuar"><i class="fa-solid fa-stopwatch"></i> Acción</button>
+        <button type="button" data-action="accionFueraCombate" data-reaccion="true" data-tooltip="Reacción fuera de combate: roba {{estadoAcciones.cartasMiniTurno}} cartas una sola vez, cuando quien inició la acción ya ha elegido su carta. Si no tienes la carta adecuada, la reacción falla"><i class="fa-solid fa-bolt"></i> Reacción</button>
       {{/if}}
     </div>
-  {{else if esPropietario}}
-    {{#if turnoPanel.conDescanso}}
-      <div class="cyd-turno-botones">
-        <button type="button" data-action="descansar" data-tooltip="Recupera la Salud"><i class="fa-solid fa-campground"></i> Descansar</button>
-      </div>
-    {{/if}}
+  {{else if (and esPropietario turnoPanel.conDescanso)}}
+    <div class="cyd-turno-botones">
+      <button type="button" data-action="descansar" data-tooltip="Descansar: recupera la Salud"><i class="fa-solid fa-campground"></i> Descanso</button>
+    </div>
   {{/if}}
 </section>

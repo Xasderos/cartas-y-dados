@@ -4,7 +4,7 @@
 
 A custom RPG system for **Foundry VTT v14** (`14.369+`) that combines personal card decks with dice rolls. No external modules required.
 
-**Current version:** 0.23.0 (beta)
+**Current version:** 0.23.1 (beta)
 
 ## Installation
 
@@ -54,7 +54,7 @@ Create an Actor of type **PNJ**. NPCs roll directly from their sidebar (each Cha
 
 ### Turn flow in combat
 1. Start a combat in Foundry's Combat Tracker as usual.
-2. At the start of your turn, press **"Inicio de Turno"** (start of turn) to draw up to your hand size. If your deck runs out, your discard is reshuffled and you gain 1 **Exhaustion**.
+2. At the start of your turn, press **"Robar"** (draw) in the **Turn** panel to draw up to your hand size. If your deck runs out, your discard is reshuffled and you gain 1 **Exhaustion**.
 3. Press **"Usar"** (use) on a card in your hand. The **action dialog** lets you choose the action (attack, defense, grapple, help, skills, or any free action), and optionally:
    - **Ataque apuntado** (aimed attack): combine two cards of the same suit.
    - **Potenciar** (empower): burn another Mysticism card and add its roll.
