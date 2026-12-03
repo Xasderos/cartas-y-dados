@@ -4,7 +4,7 @@
 
 A custom RPG system for **Foundry VTT v14** (`14.371+`) that combines personal card decks with dice rolls. No external modules required.
 
-**Current version:** 0.24.3 (beta)
+**Current version:** 0.25.0 (beta)
 
 ## Installation
 
@@ -53,17 +53,17 @@ Create an Actor of type **PNJ**. NPCs roll directly from their sidebar (each Cha
 - Click the portrait to view it full size; the small buttons below it edit the image and the token.
 
 ### Hand & Turn panel
-**"Mano y Turno"** (hand & turn) is a panel docked to the bottom of the screen with your health, defense, hand size, exhaustion, links to all six piles, the **Turn** controls and your hand (use, discard or burn cards). Hide it with its arrow button to keep the board clear (a small tab stays at the bottom to bring it back), or toggle it with the **hand button** in the Token controls or a key from **Configure Controls**. If you own several characters, pick one from its selector or just control its token. Summoners get a small button to switch between the character and their summon. A client setting places it automatically when you join.
+**"Mano y Turno"** (hand & turn) is a panel docked to the bottom of the screen with your health, defense, hand size, exhaustion, links to all six piles, the **Turn** controls, your trinkets (play state, discard, burn or bring to hand), your skills (use) and your hand (use, discard or burn cards). Hide it with its arrow button to keep the board clear (a small tab stays at the bottom to bring it back), or toggle it with the **hand button** in the Token controls or a key from **Configure Controls**. If you own several characters, pick one from its selector or just control its token. Summoners get a small button to switch between the character and their summon. A client setting places it automatically when you join.
 
 ### Turn flow in combat
 1. Start a combat in Foundry's Combat Tracker as usual.
-2. At the start of your turn, press **"Robar"** (draw) in the **Turn** panel to draw up to your hand size. If your deck runs out, your discard is reshuffled and you gain 1 **Exhaustion**.
+2. When the combat starts, every combatant resets their piles (like an end of scene) and draws up to their hand size automatically. After that, your hand is refilled at the start of each of your turns (or press **"Robar"**, draw, in the **Turn** panel). If your deck runs out, your discard is reshuffled and you gain 1 **Exhaustion**.
 3. Press **"Usar"** (use) on a card in your hand. The **action dialog** lets you choose the action (attack, defense, grapple, help, skills, or any free action), and optionally:
    - **Ataque apuntado** (aimed attack): combine two cards of the same suit.
    - **Potenciar** (empower): burn another Mysticism card and add its roll.
    - **Reacción** (reaction): one per round, until your next turn.
 4. **Targeting:** target a token (`T`) before attacking. The roll is compared to the target's Defense; only the GM sees the Defense and damage and applies it from the chat card. Other actions roll against the GM's **Difficulty**.
-   - **Reactions:** when an attack hits, its chat card lets the target defend (choosing a Physical card, or warning that it has none) and allies react (Shield, illusions). Each reaction's result is subtracted from the damage before the GM applies it.
+   - **Reactions:** when an attack hits, its chat card lets the target defend (with a Physical card, or a **Magic Defense** with an Awareness card; it warns if there is none) and allies react (Shield, illusions). Each reaction's result is subtracted from the damage. A defense made from the sheet or the hand panel is linked to the last attack against you, and if the GM already applied the damage, their card offers to correct it.
    - **Actions per turn:** each creature has 1 action (world setting) plus its reaction and movement; going over asks for confirmation. Token movement in combat is measured automatically.
 5. Used cards go to the Discard; Mysticism cards (and some others) are **burned** instead.
 6. When combat ends, press **"Fin de Combate"** (end of combat): hand, discard and in-play cards return to the deck.

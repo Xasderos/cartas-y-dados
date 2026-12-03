@@ -9,11 +9,40 @@ export class SistemaCombat extends Combat {
   async startCombat() {
     await super.startCombat();
     // (v0.14.0) Todos empiezan el combate con su reacción disponible.
-    for (const combatiente of this.combatants) {
-      if (combatiente.actor?.isOwner) await combatiente.actor.restablecerReaccion?.();
-    }
+    // (v0.25.0) Y con las pilas reiniciadas como en «Fin de Escena» y la mano robada hasta su Mano Máx.
+    await this.#prepararCombatientes();
     await this.#robarCartasCombatienteActivo();
     return this;
+  }
+
+  /**
+   * (v0.25.0) Inicio del combate: cada Actor combatiente (una vez, aunque tenga varios Tokens) que
+   * controla este cliente reinicia sus pilas como en «Fin de Escena» (Mano, Descarte y En Juego
+   * vuelven a sus mazos y se barajan; las Quemadas se quedan), recupera la reacción y roba hasta su
+   * Mano Máx. Los PNJ sin Mazo de Jefe solo recuperan la reacción. Una invocación cuyo Invocador
+   * también combate no se procesa aparte (lo hace su Invocador).
+   * @returns {Promise<void>}
+   */
+  async #prepararCombatientes() {
+    const actores = new Map();
+    for (const combatiente of this.combatants) {
+      const actor = combatiente.actor;
+      if (actor?.isOwner && !actores.has(actor.uuid)) actores.set(actor.uuid, actor);
+    }
+    const ids = new Set([...actores.values()].map(a => a.id));
+    for (const actor of actores.values()) {
+      await actor.restablecerReaccion?.();
+      const invocador = actor.esInvocacion?.() ? actor.invocadorDeInvocacion?.() : null;
+      if (invocador && ids.has(invocador.id)) continue;
+      const pilas = actor.system.pilasDocumentos;
+      if (!(pilas?.mazo && pilas?.mano && pilas?.descarte)) continue;
+      try {
+        await actor.finalizarAccionOCombate();
+        await actor.robarHastaLimiteMano();
+      } catch (err) {
+        console.error(`Cartas y Dados | Error al preparar a "${actor.name}" para el combate:`, err);
+      }
+    }
   }
 
   /** @override */

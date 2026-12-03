@@ -398,6 +398,17 @@ button.cyd-btn-aplicar-dano:disabled i {
   color: var(--cyd-exito);
 }
 
+/* (v0.25.0) Corregir un daño ya aplicado tras una reacción posterior (module/reacciones.mjs) */
+button.cyd-btn-corregir-dano {
+  width: 100%;
+  margin-top: 4px;
+}
+
+button.cyd-btn-corregir-dano i {
+  margin-right: 4px;
+  color: var(--cyd-exito);
+}
+
 /* Desglose de tirada con Crítico y Pifia (v0.11.0, module/dados.mjs) */
 .cyd-tirada-detalle {
   margin: 4px 0;

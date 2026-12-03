@@ -148,6 +148,11 @@ export const SISTEMA_CONFIG = {
       nombre: "Magia común", icono: "fa-hat-wizard", caracteristicas: ["consciencia"], resolucion: "segunCarta",
       texto: "Usas tu magia para producir un efecto (ataque, defensa...) dentro de tus limitaciones."
     },
+    // (v0.25.0) Defensa con una carta de Consciencia.
+    defensaMagica: {
+      nombre: "Defensa mágica", icono: "fa-hand-sparkles", caracteristicas: ["consciencia"], resolucion: "enfrentada", reaccion: true,
+      texto: "Usas tu magia para levantar una barrera, desviar o anular un ataque y reducir o negar su daño (reacción)."
+    },
     activarArtefacto: {
       nombre: "Activar artefacto", icono: "fa-ring", caracteristicas: ["consciencia"], resolucion: "dificultad",
       texto: "Activas un artilugio mágico de poder usando tu entendimiento de su funcionamiento."

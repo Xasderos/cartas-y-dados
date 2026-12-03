@@ -19,7 +19,7 @@ import { obtenerOCrearCarpeta } from "../carpetas.mjs";
 import { leerAjuste } from "../settings.mjs";
 import { registrarAbalorioJugado, subirNivelPeligro } from "../peligro.mjs";
 import { categoriaTirada, crearMensajeChat } from "../chat.mjs";
-import { datosReaccionAtaque, htmlResolucionReaccionAtaque } from "../reacciones.mjs";
+import { ataquePendienteContra, datosReaccionAtaque, htmlResolucionReaccionAtaque, tipoReaccionDefensa } from "../reacciones.mjs";
 import { propiedadPila, solicitarPilasAlMaster, tienePilasCompletas } from "../permisos-pilas.mjs";
 
 export class SistemaActor extends Actor {
@@ -1223,6 +1223,12 @@ export class SistemaActor extends Actor {
       : cartaApuntado ? "ataque" : configAccion?.resolucion ?? "segunCarta";
     if (tipoResolucion === "segunCarta") tipoResolucion = carta.system.esAtaque ? "ataque" : "dificultad";
     const esAtaque = tipoResolucion === "ataque";
+    // (v0.25.0) Defensa o Defensa mágica como reacción desde la ficha o el panel: se enlaza con el
+    // último ataque contra este Actor para que su resultado se reste al daño.
+    if (reaccion && !reaccionA && tipoResolucion === "enfrentada") {
+      const tipoDefensa = tipoReaccionDefensa(accion);
+      if (tipoDefensa) reaccionA = ataquePendienteContra(this, tipoDefensa);
+    }
     // (v0.22.0) Invocador · Marca y Combo: dados extra contra el objetivo marcado.
     const marcaCombo = esAtaque ? this._contextoMarcaCombo(game.user.targets.first() ?? null) : null;
     const bonoPrincipal = Number(bonoExtra) || 0;

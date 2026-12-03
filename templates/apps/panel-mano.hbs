@@ -3,7 +3,7 @@
   (v0.24.1) Anclado abajo, sin marco de ventana (la raíz lleva `.window-content` para heredar los
   estilos de controles del sistema). Visible: barra (Personaje/selector, vista Personaje/invocación,
   Salud, Defensa, Mano, Agotamiento, 6 pilas, ficha y ocultar) y cuerpo (panel de Turno | Trinkets
-  En Juego y la Mano). Oculto: solo la pestaña `.cyd-mano-asa` para volver a mostrarlo.
+  (v0.25.0: todos, con su estado), Habilidades y la Mano). Oculto: solo la pestaña `.cyd-mano-asa` para volver a mostrarlo.
 --}}
 <div class="window-content cyd-mano-dock">
 {{#if oculto}}
@@ -85,15 +85,34 @@
           {{> cyd-panel-turno}}
 
           <section class="cyd-mano-zona-cartas">
-            {{#if trinketsEnJuego.length}}
+            {{#if trinkets.length}}
               <div class="cyd-mano-trinkets">
-                <span class="cyd-subtitulo-panel"><i class="fa-solid fa-circle-dot"></i> En Juego</span>
-                {{#each trinketsEnJuego as |trinket|}}
-                  <div class="cyd-pildora-trinket cyd-estado-enJuego" data-tooltip="{{trinket.tooltipHtml}}" data-tooltip-class="cyd-tooltip">
+                <span class="cyd-subtitulo-panel"><i class="fa-solid fa-gem"></i> Trinkets</span>
+                {{#each trinkets as |trinket|}}
+                  <div class="cyd-pildora-trinket cyd-estado-{{trinket.estado}}" data-tooltip="{{trinket.tooltipHtml}}" data-tooltip-class="cyd-tooltip">
+                    <i class="fa-solid {{trinket.icono}} cyd-estado-icono" aria-label="{{trinket.etiquetaEstado}}"></i>
                     <span class="cyd-pildora-nombre">{{trinket.nombre}}</span>
                     <span class="cyd-nivel">Nv. {{trinket.nivel}}</span>
-                    <button type="button" class="cyd-btn-mini cyd-btn-icono" data-action="retirarTrinket" data-trinket-id="{{trinket.idEnPilaActual}}" data-quemar="false" data-tooltip="Enviar al Descarte" aria-label="Enviar al Descarte"><i class="fa-solid fa-box-archive"></i></button>
-                    <button type="button" class="cyd-btn-mini cyd-btn-icono cyd-peligro" data-action="retirarTrinket" data-trinket-id="{{trinket.idEnPilaActual}}" data-quemar="true" data-tooltip="Quemar Trinket" aria-label="Quemar Trinket"><i class="fa-solid fa-fire"></i></button>
+                    {{#if trinket.estaEnJuego}}
+                      <button type="button" class="cyd-btn-mini cyd-btn-icono" data-action="retirarTrinket" data-trinket-id="{{trinket.idEnPilaActual}}" data-quemar="false" data-tooltip="Enviar al Descarte" aria-label="Enviar al Descarte"><i class="fa-solid fa-box-archive"></i></button>
+                      <button type="button" class="cyd-btn-mini cyd-btn-icono cyd-peligro" data-action="retirarTrinket" data-trinket-id="{{trinket.idEnPilaActual}}" data-quemar="true" data-tooltip="Quemar Trinket" aria-label="Quemar Trinket"><i class="fa-solid fa-fire"></i></button>
+                    {{else if trinket.estaDisponible}}
+                      <button type="button" class="cyd-btn-mini cyd-btn-icono" data-action="robarTrinket" data-trinket-id="{{trinket.idOriginal}}" data-tooltip="Llevar a la Mano (descartando una carta)" aria-label="Llevar a la Mano"><i class="fa-solid fa-hand"></i></button>
+                    {{/if}}
+                  </div>
+                {{/each}}
+              </div>
+            {{/if}}
+
+            {{#if habilidades.length}}
+              <div class="cyd-mano-trinkets cyd-mano-habilidades">
+                <span class="cyd-subtitulo-panel"><i class="fa-solid fa-wand-magic-sparkles"></i> Habilidades</span>
+                {{#each habilidades as |hab|}}
+                  <div class="cyd-pildora-trinket cyd-pildora-habilidad" data-tooltip="{{hab.tooltipHtml}}" data-tooltip-class="cyd-tooltip">
+                    <span class="cyd-pildora-nombre cyd-link-item" data-action="abrirHabilidad" data-item-id="{{hab.id}}">{{hab.nombre}}</span>
+                    <button type="button" class="cyd-btn-mini" data-action="usarHabilidad" data-item-id="{{hab.id}}" data-tooltip="{{#if hab.esActivable}}Activar (consume una carta MIST){{else}}Mostrar en el chat{{/if}}" aria-label="Usar {{hab.nombre}}">
+                      {{#if hab.esActivable}}<i class="fa-solid fa-dice-d20"></i> Usar{{else}}<i class="fa-solid fa-comment"></i> Chat{{/if}}
+                    </button>
                   </div>
                 {{/each}}
               </div>

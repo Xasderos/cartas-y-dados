@@ -11,7 +11,13 @@
  *   tarjeta («Sin cartas de Físico») y, si pulsa igualmente, lo anuncia en el chat. Un PNJ sin Mazo de
  *   Jefe tira su Físico con su dado.
  * - **Defender a un aliado** (abalorio Escudo, otro personaje) e **Influencia ilusoria** (abalorio).
+ * - **Defensa mágica** (v0.25.0, dueño del objetivo): igual que Defensa, con una carta CONS (un PNJ sin
+ *   Mazo de Jefe tira su Consciencia). El objetivo solo puede defenderse una vez por ataque (Defensa o
+ *   Defensa mágica).
  * - **Sacrificar reflejo** (Caleidoscopio del objetivo): +3 Defensa.
+ * (v0.25.0) Una Defensa o Defensa mágica hecha como reacción desde la ficha o el panel (sin pulsar el
+ * botón de la tarjeta) se enlaza sola con el último ataque contra ese Actor (`ataquePendienteContra`).
+ * Si el Master ya había aplicado el daño, su tarjeta ofrece corregirlo (devolver o aplicar la diferencia).
  * Cada reacción publica su tirada con `flags.cartas-y-dados.reaccionA = {mensajeId, tipo, reduccion,
  * actorUuid, actorNombre}`; su resultado se RESTA al daño (un resultado negativo de Defensa lo suma,
  * como en las tiradas enfrentadas; Influencia ilusoria nunca baja de 0). El mensaje del Master
@@ -31,7 +37,9 @@ const SYSTEM_ID = "cartas-y-dados";
  * - `soloPositivo`: un resultado negativo no aporta (Influencia ilusoria).
  */
 export const TIPOS_REACCION = {
-  defensa: { nombre: "Defenderse", icono: "fa-shield-halved", accion: "defensa", palos: ["espadas"] },
+  defensa: { nombre: "Defenderse", icono: "fa-shield-halved", accion: "defensa", palos: ["espadas"], caracteristica: "fisico", defensa: true },
+  // (v0.25.0) Defensa mágica: defensa del objetivo con una carta CONS.
+  defensaMagica: { nombre: "Defensa mágica", icono: "fa-hand-sparkles", accion: "defensaMagica", palos: ["bastos"], caracteristica: "consciencia", defensa: true },
   defenderAliado: { nombre: "Defender (Escudo)", icono: "fa-shield-heart", accion: "defenderAliado", palos: ["bastos"], aliado: true, abalorio: "escudo" },
   influencia: { nombre: "Influencia ilusoria", icono: "fa-brain", accion: "influenciaIlusoria", palos: ["bastos"], aliado: true, abalorio: "influenciaIlusoria", soloPositivo: true },
   reflejo: { nombre: "Sacrificar reflejo (+3 Def.)", icono: "fa-clone" }
@@ -129,6 +137,36 @@ export function cartasParaReaccion(actor, tipo) {
 }
 
 /**
+ * (v0.25.0) Tipo de reacción de defensa que corresponde a una acción (`defensa`, `defensaMagica`).
+ * @param {string|null} accion - Clave de `SISTEMA_CONFIG.ACCIONES`.
+ * @returns {string|null}
+ */
+export function tipoReaccionDefensa(accion) {
+  return Object.entries(TIPOS_REACCION).find(([, cfg]) => cfg.defensa && cfg.accion === accion)?.[0] ?? null;
+}
+
+/**
+ * (v0.25.0) Último ataque que impactó al Actor y al que aún no se ha defendido, para enlazar una
+ * Defensa hecha desde la ficha o el panel (sin el botón de la tarjeta). Solo mira los últimos 30
+ * mensajes y se detiene en el ataque más reciente contra el Actor (no enlaza ataques antiguos).
+ * @param {Actor} actor
+ * @param {string} tipo - Clave de `TIPOS_REACCION` (`defensa` o `defensaMagica`).
+ * @returns {{mensajeId: string, tipo: string}|null}
+ */
+export function ataquePendienteContra(actor, tipo) {
+  if (!actor || !TIPOS_REACCION[tipo]?.defensa) return null;
+  const recientes = game.messages.contents.slice(-30).reverse();
+  for (const mensaje of recientes) {
+    const ataque = mensaje.getFlag(SYSTEM_ID, "ataque");
+    if (!ataque || mensaje.getFlag(SYSTEM_ID, "soloMaster") || ataque.objetivoUuid !== actor.uuid) continue;
+    const defendido = reaccionesDeAtaque(mensaje.id)
+      .some(r => r.actorUuid === actor.uuid && TIPOS_REACCION[r.tipo]?.defensa && !r.sinCartas);
+    return defendido ? null : { mensajeId: mensaje.id, tipo };
+  }
+  return null;
+}
+
+/**
  * Realiza una reacción a un ataque (botón de la tarjeta).
  * @param {Actor} actor - Quien reacciona.
  * @param {string} tipo - Clave de `TIPOS_REACCION`.
@@ -143,11 +181,11 @@ export async function reaccionarAtaque(actor, tipo, mensaje) {
   if (tipo === "reflejo") return actor.sacrificarReflejo({ reaccionA });
 
   const pilas = actor.system.pilasDocumentos ?? {};
-  // PNJ sin Mazo de Jefe: se defiende con su Físico y su dado, sin carta.
-  if (!pilas.mano && tipo === "defensa" && actor.type === "pnj") {
+  // PNJ sin Mazo de Jefe: se defiende con su Físico (o su Consciencia, Defensa mágica) y su dado, sin carta.
+  if (!pilas.mano && cfg.defensa && actor.type === "pnj") {
     const tirada = await actor.realizarAccionRapida({
-      titulo: `Defensa contra ${ataque.atacanteNombre}`, caracteristica: "fisico",
-      tipoDado: actor.system.dadosCaracteristicas?.fisico || "d6", esAtaque: false, reaccionA
+      titulo: `${tipo === "defensa" ? "Defensa" : cfg.nombre} contra ${ataque.atacanteNombre}`, caracteristica: cfg.caracteristica,
+      tipoDado: actor.system.dadosCaracteristicas?.[cfg.caracteristica] || "d6", esAtaque: false, reaccionA
     });
     return Boolean(tirada);
   }
@@ -233,22 +271,38 @@ export function activarReaccionesAtaque(message, html) {
     objetivo.prepareData?.();
     const estado = objetivo.contextoAcciones?.() ?? {};
     const sinReaccion = estado.sinReacciones || (estado.enCombate && estado.reaccionUsada);
-    if (!yaReacciono(objetivo, "defensa")) {
+    // (v0.25.0) Una sola defensa por ataque: Defensa (FISC) o Defensa mágica (CONS).
+    const yaSeDefendio = yaReacciono(objetivo, "defensa") || yaReacciono(objetivo, "defensaMagica");
+    if (!yaSeDefendio) {
       const sinMazo = !objetivo.system.pilasDocumentos?.mano;
       const cartas = cartasParaReaccion(objetivo, "defensa");
-      if (!sinMazo && !cartas.length) {
+      const cartasMagicas = cartasParaReaccion(objetivo, "defensaMagica");
+      const sufijo = sinReaccion ? " · excepción" : "";
+      const tooltipBase = sinReaccion ? "Ya no tiene reacción disponible: se pedirá confirmar la excepción" : null;
+      const plural = n => `${n} carta${n === 1 ? "" : "s"}`;
+      if (!sinMazo && !cartas.length && !cartasMagicas.length) {
         const aviso = document.createElement("span");
         aviso.className = "cyd-chip-estado cyd-bloqueado";
-        aviso.dataset.tooltip = "No tiene cartas de Físico (FISC) en la mano para defenderse. Pulsa el botón para anunciarlo.";
-        aviso.innerHTML = '<i class="fa-solid fa-ban"></i> Sin cartas de Físico en la mano';
+        aviso.dataset.tooltip = "No tiene cartas de Físico (FISC) ni de Consciencia (CONS) en la mano para defenderse. Pulsa el botón para anunciarlo.";
+        aviso.innerHTML = '<i class="fa-solid fa-ban"></i> Sin cartas para defenderse';
         botones.append(aviso);
       }
-      botones.append(botonReaccion({
-        etiqueta: `${sinMazo ? "Defenderse (dado FISC)" : cartas.length ? `Defenderse (${cartas.length} carta${cartas.length === 1 ? "" : "s"})` : "Avisar: sin defensa"}${sinReaccion ? " · excepción" : ""}`,
-        icono: TIPOS_REACCION.defensa.icono,
-        tooltip: sinReaccion ? "Ya no tiene reacción disponible: se pedirá confirmar la excepción" : "Reacción de Defensa: su resultado se resta al daño",
-        alPulsar: () => reaccionarAtaque(objetivo, "defensa", message)
-      }));
+      if (sinMazo || cartas.length || !cartasMagicas.length) {
+        botones.append(botonReaccion({
+          etiqueta: `${sinMazo ? "Defenderse (dado FISC)" : cartas.length ? `Defenderse (${plural(cartas.length)})` : "Avisar: sin defensa"}${sufijo}`,
+          icono: TIPOS_REACCION.defensa.icono,
+          tooltip: tooltipBase ?? "Reacción de Defensa con una carta FISC: su resultado se resta al daño",
+          alPulsar: () => reaccionarAtaque(objetivo, "defensa", message)
+        }));
+      }
+      if (sinMazo || cartasMagicas.length) {
+        botones.append(botonReaccion({
+          etiqueta: `${sinMazo ? "Defensa mágica (dado CONS)" : `Defensa mágica (${plural(cartasMagicas.length)})`}${sufijo}`,
+          icono: TIPOS_REACCION.defensaMagica.icono,
+          tooltip: tooltipBase ?? "Reacción de Defensa mágica con una carta CONS: su resultado se resta al daño",
+          alPulsar: () => reaccionarAtaque(objetivo, "defensaMagica", message)
+        }));
+      }
     }
     if ((objetivo.caleidoscopio?.()?.reflejos ?? 0) > 0) {
       botones.append(botonReaccion({
@@ -310,9 +364,71 @@ export function activarResumenDanoMaster(message, html) {
   if (aplicado !== undefined && aplicado !== null) {
     boton.disabled = true;
     boton.innerHTML = `<i class="fa-solid fa-check"></i> ${aplicado} de Daño Aplicado`;
+    // (v0.25.0) Reacción posterior al daño: el Master puede corregir la diferencia.
+    const danoBase = Number(message.getFlag(SYSTEM_ID, "danoBase") ?? aplicado) || 0;
+    const diferencia = danoBase - final;
+    if (diferencia !== 0) boton.after(botonCorreccionDano(message, ataque, diferencia));
   } else if (reacciones.length) {
     boton.innerHTML = `<i class="fa-solid fa-droplet"></i> Aplicar ${final} de Daño a ${escapar(ataque.objetivoNombre ?? "el objetivo")} (tras reacciones)`;
   }
+}
+
+/**
+ * (v0.25.0) Botón del Master para corregir un daño ya aplicado cuando una reacción llega después:
+ * con `diferencia` > 0 devuelve esa Salud al objetivo (sin pasar de su máximo); con < 0 le aplica el
+ * daño que falta (`aplicarDano`, con sus abalorios). Las mitigaciones del primer daño (Mártir,
+ * Barrera...) no se recalculan. Tras corregir, `danoBase` pasa a ser el daño final.
+ * @param {ChatMessage} message - Mensaje del Master del ataque.
+ * @param {object} ataque - `flags.cartas-y-dados.ataque` del mensaje del Master.
+ * @param {number} diferencia - Daño aplicado de más (positivo) o de menos (negativo).
+ * @returns {HTMLButtonElement}
+ */
+function botonCorreccionDano(message, ataque, diferencia) {
+  const escapar = foundry.utils.escapeHTML;
+  const nombre = escapar(ataque.objetivoNombre ?? "el objetivo");
+  const boton = document.createElement("button");
+  boton.type = "button";
+  boton.className = "cyd-btn-corregir-dano";
+  boton.dataset.tooltip = "Una reacción llegó después de aplicar el daño. Las mitigaciones del primer daño (Mártir, Barrera...) no se recalculan.";
+  boton.innerHTML = diferencia > 0
+    ? `<i class="fa-solid fa-heart-circle-plus"></i> Corregir: devolver ${diferencia} de Salud a ${nombre}`
+    : `<i class="fa-solid fa-droplet"></i> Corregir: aplicar ${-diferencia} de Daño más a ${nombre}`;
+  boton.addEventListener("click", async ev => {
+    ev.preventDefault();
+    const actor = await fromUuid(ataque.objetivoUuid);
+    if (!actor) {
+      ui.notifications.warn("No se encontró la criatura objetivo.");
+      return;
+    }
+    boton.disabled = true;
+    const aplicadoAntes = Number(message.getFlag(SYSTEM_ID, "danoAplicado")) || 0;
+    const danoBase = Number(message.getFlag(SYSTEM_ID, "danoBase") ?? aplicadoAntes) || 0;
+    let aplicado = aplicadoAntes;
+    if (diferencia > 0) {
+      const antes = Number(actor.system.salud?.value) || 0;
+      const maximo = Number(actor.system.salud?.maxTotal) || antes;
+      const despues = Math.min(maximo, antes + diferencia);
+      await actor.update({ "system.salud.value": despues });
+      aplicado = Math.max(0, aplicadoAntes - (despues - antes));
+      await crearMensajeChat("estados", {
+        speaker: ChatMessage.getSpeaker({ actor }),
+        whisper: game.users.filter(u => u.isGM).map(u => u.id),
+        content: `<div class="cyd-chat-aviso"><i class="fa-solid fa-heart-circle-plus"></i><p><strong>${escapar(actor.name)}</strong> recupera ${despues - antes} de Salud: una reacción redujo el daño del ataque de ${escapar(ataque.atacanteNombre ?? "?")} (Salud: ${despues}).</p></div>`
+      });
+    } else {
+      const resultado = await actor.aplicarDano?.(-diferencia, { atacanteUuid: ataque.atacanteUuid ?? null });
+      if (!resultado) {
+        boton.disabled = false;
+        return;
+      }
+      aplicado = aplicadoAntes + resultado.aplicado;
+    }
+    await message.update({
+      "flags.cartas-y-dados.danoAplicado": aplicado,
+      "flags.cartas-y-dados.danoBase": danoBase - diferencia
+    });
+  });
+  return boton;
 }
 
 /**

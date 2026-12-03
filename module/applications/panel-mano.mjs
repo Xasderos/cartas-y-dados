@@ -12,6 +12,7 @@
  *   selector cuál mostrar. Al controlar el Token de uno de ellos, el panel cambia a ese Personaje.
  * - (v0.24.1) Si el Personaje es Invocador con invocación creada, un botón alterna la vista entre
  *   el Personaje y su invocación (su Mano, Trinkets En Juego, Salud y turno propios).
+ * - (v0.25.0) Muestra todos los Trinkets (con su estado; En Juego primero) y las Habilidades con «Usar».
  * - Reutiliza el parcial `cyd-panel-turno` y las mismas acciones del Actor que las fichas.
  *   Se refresca solo con los hooks de Actor, Cartas, Items, Combate y Ajustes del Actor mostrado.
  */
@@ -100,7 +101,9 @@ export class PanelManoApp extends VentanaDinamicaMixin(HandlebarsApplicationMixi
       jugarCarta: PanelManoApp.#onJugarCarta,
       descartarCarta: PanelManoApp.#onDescartarCarta,
       quemarCarta: PanelManoApp.#onQuemarCarta,
-      retirarTrinket: PanelManoApp.#onRetirarTrinket
+      retirarTrinket: PanelManoApp.#onRetirarTrinket,
+      usarHabilidad: PanelManoApp.#onUsarHabilidad,
+      abrirHabilidad: PanelManoApp.#onAbrirHabilidad
     }
   };
 
@@ -235,12 +238,26 @@ export class PanelManoApp extends VentanaDinamicaMixin(HandlebarsApplicationMixi
     const pilas = system.pilasDocumentos ?? {};
     const pilasInicializadas = PILAS_PANEL.every(p => pilas[p.clave]);
 
-    const trinketsEnJuego = pilasInicializadas
-      ? actor.obtenerResumenTrinkets().filter(t => t.estado === "enJuego").map(t => ({
+    // (v0.25.0) Todos los Trinkets (En Juego primero) y las Habilidades, como en la ficha.
+    const ordenEstado = { enJuego: 0, enMano: 1, disponible: 2, descartado: 3, quemado: 4 };
+    const iconoEstado = { enJuego: "fa-circle", enMano: "fa-hand", disponible: "fa-circle-notch", descartado: "fa-box-archive", quemado: "fa-fire" };
+    const trinkets = pilasInicializadas
+      ? actor.obtenerResumenTrinkets()
+        .map(t => ({
           ...t,
-          tooltipHtml: `<div class='cyd-tooltip-contenido'><strong>${t.nombre}</strong> <em>(Nv. ${t.nivel})</em>${t.efectoPermanente ? `<hr/><p><strong>Pasivo:</strong> ${t.efectoPermanente}</p>` : ""}</div>`
+          estaEnJuego: t.estado === "enJuego",
+          estaDisponible: t.estado === "disponible",
+          icono: iconoEstado[t.estado] ?? "fa-circle-notch",
+          tooltipHtml: `<div class='cyd-tooltip-contenido'><strong>${t.nombre}</strong> <em>(Nv. ${t.nivel} · ${t.etiquetaEstado})</em>${t.efectoPermanente ? `<hr/><p><strong>Pasivo:</strong> ${t.efectoPermanente}</p>` : ""}${t.efectoAlJugar ? `<p><strong>Al Jugar:</strong> ${t.efectoAlJugar}</p>` : ""}</div>`
         }))
+        .sort((a, b) => (ordenEstado[a.estado] ?? 9) - (ordenEstado[b.estado] ?? 9))
       : [];
+    const habilidades = actor.items.filter(i => i.type === "habilidad").map(h => ({
+      id: h.id,
+      nombre: h.name,
+      esActivable: Boolean(h.system.esActivable),
+      tooltipHtml: `<div class='cyd-tooltip-contenido'><strong>${foundry.utils.escapeHTML(h.name)}</strong>${h.system.origenHabilidad ? ` <em>(${foundry.utils.escapeHTML(h.system.origenHabilidad)})</em>` : ""}${h.system.descripcion ? `<hr/>${h.system.descripcion}` : ""}</div>`
+    }));
 
     return {
       ...base,
@@ -255,7 +272,8 @@ export class PanelManoApp extends VentanaDinamicaMixin(HandlebarsApplicationMixi
         ? PILAS_PANEL.map(p => ({ ...p, cantidad: p.contador(pilas[p.clave]) }))
         : [],
       cartasEnMano: pilasInicializadas ? contextoCartasMano(actor) : [],
-      trinketsEnJuego,
+      trinkets,
+      habilidades,
       // Mismo contexto que el parcial `cyd-panel-turno` de la ficha de PJ.
       estadoAcciones: actor.contextoAcciones(),
       // La invocación usa el mismo panel que su ficha de PNJ (sin Trinkets por descarte).
@@ -378,6 +396,17 @@ export class PanelManoApp extends VentanaDinamicaMixin(HandlebarsApplicationMixi
   static async #onRetirarTrinket(_event, target) {
     await this.actor?.retirarTrinketEnJuego(target.dataset.trinketId, { quemar: target.dataset.quemar === "true" });
     this.render();
+  }
+
+  /** (v0.25.0) Usa una Habilidad (quema una carta MIST si es activable; si no, la muestra en el chat). */
+  static async #onUsarHabilidad(_event, target) {
+    await this.actor?.usarHabilidad(target.dataset.itemId);
+    this.render();
+  }
+
+  /** (v0.25.0) Abre la ficha de una Habilidad. */
+  static #onAbrirHabilidad(_event, target) {
+    this.actor?.items.get(target.dataset.itemId)?.sheet.render(true);
   }
 }
 

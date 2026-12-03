@@ -458,7 +458,10 @@ Hooks.on("renderChatMessageHTML", (message, html) => {
       return;
     }
     // (v0.23.0) Ataque con reacciones: queda marcado como aplicado (el botón no se vuelve a ofrecer).
-    if (message.getFlag("cartas-y-dados", "ataque")) await message.setFlag("cartas-y-dados", "danoAplicado", resultado.aplicado);
+    // (v0.25.0) También el daño pedido (`danoBase`), para corregirlo si llega una reacción después.
+    if (message.getFlag("cartas-y-dados", "ataque")) {
+      await message.update({ "flags.cartas-y-dados.danoAplicado": resultado.aplicado, "flags.cartas-y-dados.danoBase": dano });
+    }
     btnDano.innerHTML = resultado.mitigado > 0
       ? `<i class="fa-solid fa-check"></i> ${resultado.aplicado} de Daño Aplicado · ${resultado.mitigado} mitigado (Salud: ${resultado.salud})`
       : `<i class="fa-solid fa-check"></i> ${resultado.aplicado} de Daño Aplicado (Salud: ${resultado.salud})`;
